@@ -22,14 +22,24 @@ Secondary, reported beside it:
   intersection it is at), summed along the route, per route km. This is the risk one
   rider bears, rather than the rate on the streets used; it leans harder on the
   ridership estimates for quiet streets, which are the weakest ones;
+* the primary rate again with ridership as it was estimated at the cutoff (counts and
+  bike lanes up to then), to check that the result does not come from today's ridership
+  being higher on streets that got lanes later;
 * crashes per km with no ridership adjustment (the Phase 1 metric), lane share, and
   extra distance.
 
 Honesty notes (keep these in mind when reading the output):
 
-* "current" is the model in production (collisions-only `safety_score`, KSI node risk
-  within 30 m, the Beginner>90 / Intermediate>70 score thresholds). It is the
-  baseline to beat.
+* "current" is the model scoring-v4 replaces (legacy_routing.py: KSI per km, node risk
+  within 30 m, the Beginner>90 / Intermediate>70 score thresholds). It is the baseline.
+  "v4" is the ridership-risk model (routing.py, risk.py). For each cutoff it is built
+  from collisions up to the cutoff, ridership estimated from counts up to the cutoff
+  (routing-data/backtest-counts.json.gz), and the bike lanes that existed then.
+* v4's parameters were chosen on inner validation splits (train to cutoff - 2, validate
+  on the next two years), never on a cutoff's held-out years. One setting is used at
+  every cutoff, and it was read off all three inner splits, so the 2015-2018 collisions
+  that informed it sit inside the held-out windows of the 2014 and 2016 cutoffs. The
+  2014 split alone picks the same setting, and the 2018 cutoff is free of this.
 * A single recorded crash reused across many overlapping routes is counted each
   time. These are relative comparisons between route types on the same pairs,
   not absolute injury rates. Intervals resample pairs, so they understate the
@@ -69,11 +79,15 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import ridership
 from app import LANDMARKS
+from geo import PROJECT
 from graph_bundle import load_bundle
-from routing import PROJECT, Collision, Router, attach_collisions
+from legacy_routing import LegacyRouter
+from routing import Collision, Router, attach_collisions
 
 BUNDLE_PATH = ROOT / "routing-data" / "toronto.json.gz"
+COUNTS_PATH = ROOT / "routing-data" / "backtest-counts.json.gz"
 CUTOFFS = (2014, 2016, 2018)
 RANDOM_PAIRS = 300
 RANDOM_SEED = 1
@@ -91,6 +105,7 @@ PRIMARY = "adjusted_all"
 METRICS = {
     "adjusted_all": ("held_all", "bike_km_day"),      # per million bike-km (window scaled below)
     "adjusted_ksi": ("held_ksi", "bike_km_day"),
+    "adjusted_all_cutoff_ridership": ("held_all", "bike_km_day_cutoff"),   # leakage check, see below
     "rider_weighted_all": ("rider_all", "km"),        # per million crossings, per route km
     "per_km_all": ("held_all", "km"),                 # no ridership adjustment
     "per_km_ksi": ("held_ksi", "km"),                 # the Phase 1 metric
@@ -138,8 +153,8 @@ def crash_rider_weights(graph, collisions, radius=MATCH_RADIUS_M):
     return weights
 
 
-class PathRouter(Router):
-    """Router that remembers the node path behind every route dict it builds, so
+class PathRouter(LegacyRouter):
+    """The previous model, remembering the node path behind every route dict it builds, so
     the backtest can replay the chosen route over held-out crashes and lanes."""
 
     def __init__(self, *args, **kwargs):
@@ -199,9 +214,10 @@ def ids_on_path(path, lookup):
 def measure_path(context, path, insample_ksi, direct_km):
     """Every per-route quantity the metrics need, for one node path."""
     km, lane_km, bike_km_day = path_measures(context["graph"], path)
+    bike_km_day_cutoff = path_measures(context["past_graph"], path)[2]
     held_all = ids_on_path(path, context["test_all"])
     held_ksi = ids_on_path(path, context["test_ksi"])
-    return {"km": km, "lane_km": lane_km, "bike_km_day": bike_km_day,
+    return {"km": km, "lane_km": lane_km, "bike_km_day": bike_km_day, "bike_km_day_cutoff": bike_km_day_cutoff,
             "held_all": len(held_all), "held_ksi": len(held_ksi),
             "rider_all": sum(context["rider_weight"].get(i, 0.0) for i in held_all),
             "insample_ksi": insample_ksi,
@@ -228,7 +244,24 @@ def current_model_routes(context, origin, dest):
     return out
 
 
-MODELS = {"current": current_model_routes}
+def v4_model_routes(context, origin, dest):
+    """{route type: (node path, in-sample KSI count)} from the ridership-risk-v4 model,
+    built only from collisions, counts, and bike lanes up to the cutoff. Uses the same
+    `Router.choose` the website does, including the rule that a styled route scoring
+    below the fastest one is dropped."""
+    router = context["v4_router"]
+    out = {}
+    try:
+        for name, level in (("fastest", 3), ("beginner", 1), ("intermediate", 2)):
+            _, edges, _, route, _ = router.choose(origin, dest, level, HOUR)
+            out[name] = ([origin, *(router.nodes[router.edge_v[index]] for index in edges)], route["ksi_total"])
+    except Exception:
+        return None
+    return out
+
+
+# "current" is the model scoring-v4 replaces (legacy_routing.LegacyRouter).
+MODELS = {"current": current_model_routes, "v4": v4_model_routes}
 
 
 def evaluate_pair(context, model, origin, dest):
@@ -318,33 +351,61 @@ def held_out_years(cutoff, latest):
     return max(((latest - date(cutoff + 1, 1, 1)).days + 1) / 365.25, 1e-9)
 
 
-def build_context(bundle, collisions, cutoff, latest):
-    """Everything a model and the metrics need for one cutoff."""
+def load_counts(path=COUNTS_PATH):
+    import gzip
+    with gzip.open(path, "rt", encoding="utf-8") as source:
+        return json.load(source)
+
+
+def build_context(bundle, collisions, cutoff, latest, counts=None):
+    """Everything the models and the metrics need for one cutoff.
+
+    Two graphs: `graph` carries today's lanes and ridership for scoring routes, and the
+    previous model's training KSI ids. `v4_router` is built on a separate copy whose
+    ridership comes from counts up to the cutoff, with the bike lanes that existed then,
+    and only collisions up to the cutoff.
+    """
     ksi = [c for c in collisions if c.ksi]
     train_ksi = [c for c in ksi if c.year <= cutoff]
+    train_all = [c for c in collisions if c.year <= cutoff]
     test_all = [c for c in collisions if c.year > cutoff]
     test_ksi = [c for c in test_all if c.ksi]
     graph = copy.deepcopy(bundle["graph"])
     attach_collisions(graph, train_ksi, radius=MATCH_RADIUS_M)   # training risk only
-    return {"graph": graph, "cutoff": cutoff, "collisions": collisions,
-            "train_ksi": train_ksi, "test_all_records": test_all, "test_ksi_records": test_ksi,
-            "test_all": node_collision_ids(graph, test_all), "test_ksi": node_collision_ids(graph, test_ksi),
-            "rider_weight": crash_rider_weights(graph, test_all),
-            "router": PathRouter(graph, train_ksi), "years": held_out_years(cutoff, latest)}
+    context = {"graph": graph, "cutoff": cutoff, "collisions": collisions,
+               "train_ksi": train_ksi, "train_all": train_all,
+               "test_all_records": test_all, "test_ksi_records": test_ksi,
+               "test_all": node_collision_ids(graph, test_all), "test_ksi": node_collision_ids(graph, test_ksi),
+               "rider_weight": crash_rider_weights(graph, test_all),
+               "router": PathRouter(graph, train_ksi), "years": held_out_years(cutoff, latest)}
+    if counts is not None:
+        if str(cutoff) not in counts:
+            raise SystemExit(f"No committed count volumes for cutoff {cutoff}; have {sorted(counts)}. "
+                             "Add the year to BACKTEST_COUNT_YEARS in prepare_data.py and rebuild.")
+        past = copy.deepcopy(bundle["graph"])
+        context["v4_exposure"] = ridership.apply_exposure(past, counts[str(cutoff)], lane_year=cutoff)
+        context["v4_router"] = Router(past, train_all, as_of_year=cutoff, lane_year=cutoff)
+        context["past_graph"] = past
+    return context
 
 
-def run_cutoff(bundle, collisions, cutoff, latest, models=None):
-    context = build_context(bundle, collisions, cutoff, latest)
+def run_cutoff(bundle, collisions, cutoff, latest, counts, models=None):
+    context = build_context(bundle, collisions, cutoff, latest, counts)
     days = context["years"] * 365.25
     # bike_km_day is per day; the window has `days` of riding. Report per million bike-km.
     # rider_all is per daily cyclist; report per million crossings.
-    scale = {"adjusted_all": 1e6 / days, "adjusted_ksi": 1e6 / days, "rider_weighted_all": 1e6 / days}
+    scale = {"adjusted_all": 1e6 / days, "adjusted_ksi": 1e6 / days, "rider_weighted_all": 1e6 / days,
+             "adjusted_all_cutoff_ridership": 1e6 / days}
     pairsets = {"random": random_pairs(context["graph"]), "landmarks": landmark_pairs(context["router"])}
     result = {"cutoff": cutoff,
               "train_years": [min((c.year for c in context["train_ksi"]), default=None), cutoff],
               "test_years": [cutoff + 1, max((c.year for c in context["test_all_records"]), default=None)],
               "held_out_window_years": round(context["years"], 2),
               "train_ksi_crashes": len(context["train_ksi"]),
+              "train_all_severity_crashes": len(context["train_all"]),
+              "v4_training_ridership": {key: context["v4_exposure"][key] for key in
+                                        ("count_years", "tmc_sites_on_map", "segments_by_source")},
+              "v4_parameters": context["v4_router"].metadata["routing_model"],
               "test_ksi_crashes": len(context["test_ksi_records"]),
               "test_all_severity_crashes": len(context["test_all_records"]), "models": {}}
     for model_name, model in (models or MODELS).items():
@@ -383,9 +444,12 @@ def format_report(report):
                 for name, versus in block["versus_fastest"].items():
                     primary, lane = versus[PRIMARY], versus["lane_share"]
                     ksi = versus["per_km_ksi"]
+                    past, plain = versus["adjusted_all_cutoff_ridership"], versus["per_km_all"]
                     lines.append(
                         f"    {name} vs fastest: adj x{primary['ratio']:.2f} "
                         f"[{primary['ratio_ci95'][0]:.2f}, {primary['ratio_ci95'][1]:.2f}]; "
+                        f"cutoff-ridership adj x{past['ratio']:.2f} [{past['ratio_ci95'][0]:.2f}, {past['ratio_ci95'][1]:.2f}]; "
+                        f"all/km x{plain['ratio']:.2f} [{plain['ratio_ci95'][0]:.2f}, {plain['ratio_ci95'][1]:.2f}]; "
                         f"lane share {100 * lane['difference']:+.1f} pts "
                         f"[{100 * lane['difference_ci95'][0]:+.1f}, {100 * lane['difference_ci95'][1]:+.1f}]; "
                         f"ksi/km {ksi['difference']:+.3f} [{ksi['difference_ci95'][0]:+.3f}, {ksi['difference_ci95'][1]:+.3f}]")
@@ -403,18 +467,21 @@ def main():
     bundle = load_bundle(BUNDLE_PATH)
     collisions = reconstruct(bundle["records"])
     latest = date.fromisoformat(bundle["metadata"]["latest_collision_date"])
+    counts = load_counts()
     report = {"data": bundle["metadata"], "hour": HOUR, "match_radius_m": MATCH_RADIUS_M,
               "random_pairs": RANDOM_PAIRS, "random_seed": RANDOM_SEED,
               "straight_line_m": [MIN_STRAIGHT_M, MAX_STRAIGHT_M],
               "bootstrap_samples": BOOTSTRAP_SAMPLES, "primary_metric": PRIMARY,
               "units": {"adjusted_all": "held-out collisions per million estimated bike-km",
                         "adjusted_ksi": "held-out KSI collisions per million estimated bike-km",
+                        "adjusted_all_cutoff_ridership": "as adjusted_all, with ridership estimated from counts "
+                                                         "and lanes up to the cutoff",
                         "rider_weighted_all": "held-out collisions per million intersection crossings, per route km",
                         "per_km_all": "held-out collisions per route km",
                         "per_km_ksi": "held-out KSI collisions per route km",
                         "lane_share": "share of route length on a mapped lane or trail (today's map)"},
               "note": "See the module docstring for definitions, caveats, and known leakage.",
-              "cutoffs": [run_cutoff(bundle, collisions, c, latest) for c in sorted(args.cutoffs)]}
+              "cutoffs": [run_cutoff(bundle, collisions, c, latest, counts) for c in sorted(args.cutoffs)]}
 
     text = format_report(report)
     print(text)

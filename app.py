@@ -89,10 +89,7 @@ def create_app(router=None, cache_path=None, traffic=None, accounts=None):
             else:
                 with path.open("rb") as source:
                     bundle = pickle.load(source)
-            # The bundle also carries all-severity police records for the ridership model
-            # under evaluation (scripts/backtest.py). The live route model is still KSI-only.
-            records = [record for record in (Collision(**row) for row in bundle["records"]) if record.ksi]
-            router = Router(bundle["graph"], records, bundle["metadata"],
+            router = Router(bundle["graph"], [Collision(**row) for row in bundle["records"]], bundle["metadata"],
                             parking=load_parking(ROOT / "static/bike-parking.json"))
         except (OSError, ValueError, KeyError, pickle.UnpicklingError, EOFError):
             logging.exception("Routing cache unavailable. Run prepare_data.py, then restart Flask.")
@@ -179,13 +176,14 @@ def create_app(router=None, cache_path=None, traffic=None, accounts=None):
         if not router:
             return jsonify(error="Routing is unavailable. The collision map is still shown below."), 503
         # Live traffic joins the score only when the client asks (its Live traffic switch is on)
-        # and the server already holds fresh data. This never calls HERE. The same score both
-        # picks the route for beginner and intermediate riders and is shown on the cards.
+        # and the server already holds fresh data. This never calls HERE. The score is shown
+        # on the cards and can veto a styled route that would score below the fastest one.
         index = traffic.congestion_index() if payload.get("traffic") else None
 
         def score(path):
             share = index.share(path["geometry"]["coordinates"]) if index is not None else None
-            return safety_score(path["ksi_total"], path["ksi_fatal"], path["distance_m"], share)
+            lanes = path["lane_share"]
+            return safety_score(path["risk"]["ratio"], lanes["protected"], lanes["painted"], share)
 
         try:
             result = router.route(payload["origin"], payload["destination"],

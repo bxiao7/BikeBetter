@@ -1,7 +1,8 @@
-"""Compare original and current heuristics on every directed landmark pair.
+"""Historical: compare the original and the lane-weighted v2 heuristics on landmark pairs.
 
-Uses the existing local cache, with no downloads. This is a behavior comparison,
-not a measurement or prediction of real-world injury rates.
+Measures models that no longer choose routes (legacy_routing.py); the current model is
+evaluated by scripts/backtest.py. Uses the existing local cache, with no downloads. This
+is a behavior comparison, not a measurement or prediction of real-world injury rates.
 """
 import argparse
 import json
@@ -16,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app import LANDMARKS
-from routing import ALPHAS, MODEL_VERSION, RISK_PENALTY_M, Collision, Router
+from legacy_routing import ALPHAS, MODEL_VERSION, RISK_PENALTY_M, LegacyRouter as Router
+from routing import Collision, attach_collisions
 
 
 class OriginalRouter(Router):
@@ -74,7 +76,9 @@ def main():
     args = parser.parse_args()
     with (ROOT / "data/processed/toronto.pkl").open("rb") as source:
         bundle = pickle.load(source)  # trusted local build only
-    records = [Collision(**record) for record in bundle["records"]]
+    # These models used KSI collisions only, attached to nodes within 30 m.
+    records = [record for record in (Collision(**row) for row in bundle["records"]) if record.ksi]
+    attach_collisions(bundle["graph"], records)
     current = Router(bundle["graph"], records)
     original = OriginalRouter(bundle["graph"], records)
     nodes = [(name, current.nearest([lat, lng])) for name, lat, lng in LANDMARKS]
