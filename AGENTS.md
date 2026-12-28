@@ -8,8 +8,8 @@ the shared handoff for every teammate and coding agent working in this repo.
 Build a **website** for Toronto cyclists: a full-viewport Leaflet map backed by
 Flask and a locally cached OSMnx/NetworkX bike graph. Compare the shortest route
 with the route chosen for the rider's style (Beginner, Intermediate, or Confident)
-using recorded cyclist collision history and the current Toronto hour. The user
-explicitly confirmed the browser website format.
+using recorded cyclist collisions relative to estimated ridership, bike lanes, and
+the current Toronto hour. The user explicitly confirmed the browser website format.
 
 Toronto routing is implemented. The user subsequently authorized Firebase
 Google sign-in, private bike registration, optional rental listings, and rental
@@ -47,15 +47,21 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
   persons by collision ID, keep a group if any row flags cyclist involvement,
   and preserve fatal severity if any row reports it.
 - A deduplicated collision is not a count of injured people. Label UI totals
-  as recorded cyclist KSI collisions, explaining that KSI means killed or
-  seriously injured. Do not claim a predicted probability of injury.
-- The UI shows a 0-100 **safety score** per route (`scoring.py`), an explicit
-  exception the user approved to the old "do not claim safety" rule. It is a
-  heuristic index for comparing routes, not a prediction: keep the on-screen note
-  saying so, never describe it as a probability or guarantee, and remember that no
-  recorded collisions is not proof of safety. Traffic joins the score only while
-  the Live traffic switch is on and fresh HERE data is cached; a route request must
-  never call HERE. Constants and rationale live in `scoring.py` and the README.
+  as recorded cyclist collisions (all severities since 2014) with the KSI subset
+  beside them, explaining that KSI means killed or seriously injured. Raw counts rise
+  with ridership, so lead with the per-rider comparison. Do not claim a predicted
+  probability of injury.
+- **Wording (user rule for scoring-v4):** in new UI copy say "fewer recorded
+  collisions" (per rider, where that is what is meant), never "safer" or "safe".
+  `tests/test_graph_bundle.py` checks the page. The card label "Safety score" predates
+  the rule and was left as it was; ask the user before renaming it.
+- The UI shows a 0-100 **score** per route (`scoring.py`): 100 minus points for the
+  route's collision rate relative to ridership, for riding without a bike lane, and
+  for live traffic. It is a heuristic index for comparing routes, not a prediction:
+  keep the on-screen note saying so, never describe it as a probability or guarantee,
+  and remember that a low rate is not proof of safety. Traffic joins the score only
+  while the Live traffic switch is on and fresh HERE data is cached; a route request
+  must never call HERE. Constants and rationale live in `scoring.py` and the README.
 - **One fixed navbar on every page** (`static/navbar.css`): BikeBetter (Toronto) on
   the left, Map / Rentals in the centre, Sign in with Google / Sign out on the right.
   The markup is copied into `index.html` and `rentals.html`; keep the copies identical
@@ -76,11 +82,16 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
   and the "not a theft rate" caveat visible.
 - There is **no time-of-day control and no forecasting**. The website always sends
   the current Toronto hour, read fresh on every request; the API `hour` field and
-  the model's hour weighting remain.
+  the model's hour weighting remain (a collision within two hours of the trip hour
+  counts double in `risk.py`).
 - Direct route is **pure distance**, without lane multipliers. This resolves
   a contradiction between the spec's alpha=0 formula and its stated baseline.
-- Risk attaches to graph nodes within 30 metres, never to nearest road edges.
-  Route totals use distinct collision IDs, even if several nodes share a record.
+- Risk attaches to **junctions**: graph nodes within 25 m of each other are one
+  intersection (`ridership.assign_junctions`), and a collision belongs to the junction
+  of the nearest node within 30 metres, never to a road edge. Route totals use
+  distinct collision IDs within 30 m of any route node, even if several nodes share
+  a record. The router works these out from record coordinates; node `collision_ids`
+  are no longer stored or exported.
 - Hour comparisons wrap around midnight. Missing times receive no hour boost.
 - GeoJSON uses `[longitude, latitude]`; API input uses `[latitude, longitude]`.
 - Download official KSI CSV and Toronto cycling infrastructure only at data
@@ -88,23 +99,26 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
 - Preserve actual OSM edge geometry and direction, including parallel edges.
 - Do not promise the weighted route always reduces raw counts; show actual
   differences honestly, including ties, increases, and zero baselines.
-- **Route choice follows the rider's style; distance and speed come first.** The
-  user superseded the earlier lane-priority tuning. Confident (`level` 3) always
-  gets the fastest route, whatever its safety score. Beginner (1) and Intermediate
-  (2) get the shortest route whose safety score is strictly above 90 or 70, which
-  is the fastest route itself when it already qualifies. If nothing qualifies, show
-  the highest-scoring route found and say so in the UI. Identical Confident,
-  Beginner, and direct routes are expected and fine; never trade distance for
-  safety for a Confident rider. The same score the cards show (including live
-  traffic while that switch is on) decides qualification. Candidates come from
-  `length + alpha * 600m * normalized_node_risk` with **no bike-lane discount**,
-  normalized against a single maximum across all nodes and 24 hours. Detours are
-  not capped. Bike-lane multipliers are still computed at data build but no longer
-  affect route choice or the score. The direct route stays pure distance.
-- `scripts/evaluate_routing.py` compares the original and the previous
-  lane-weighted heuristics on all 132 directed landmark pairs;
-  `docs/routing-evaluation.json` records that historical snapshot. It does not
-  evaluate the current selection rules. It checks behavior, not real-world safety.
+- **Route choice (`ridership-risk-v4`, `routing.py`).** Confident (`level` 3) always
+  gets the fastest route. Beginner (1) and Intermediate (2) minimise
+  `length x lane factor + risk_m x relative junction risk` (`STYLES`), never more than
+  25% / 10% longer than the fastest route (or 150 m, whichever is more); over the limit,
+  the lane and risk terms are scaled back by bisection. A styled route that scores
+  below the fastest is dropped for the fastest. Identical routes are expected and fine.
+  The direct route stays pure distance. Lanes are a factor in both route choice and
+  score again (the user reversed the v3 "distance first, lanes ignored" rule).
+  Relative risk comes from `risk.RiskModel`: weighted collisions over estimated daily
+  bicycles, shrunk toward the junction's (road class, lane type) stratum. Parameters
+  were chosen on pre-cutoff validation years only; do not retune them on the backtest's
+  held-out years, and do not change the metric or the pairs to make a model pass.
+- `Router(..., lane_overrides={"bloor": "none"})` switches a named corridor's lanes
+  (`ridership.CORRIDORS`: bloor, yonge, university) for a with/without view; build one
+  router per case. `as_of_year` and `lane_year` build the model as of a past year.
+  The router never modifies the graph.
+- `legacy_routing.py` freezes the previous model (KSI per km, score thresholds 90/70,
+  uncapped detours, plus the older lane-weighted v2 edge cost) for the backtest's
+  baseline and for `scripts/evaluate_routing.py`, whose
+  `docs/routing-evaluation.json` is a historical snapshot. Do not develop it.
 - CARTO now requires a basemap API key. `CARTO_BASEMAP_KEY` enables Positron;
   without it the website uses a muted OpenStreetMap fallback. Never commit keys.
 - Keep README limitations visible to developers. Current City guidance says
@@ -122,15 +136,14 @@ explain each change rather than deleting or weakening them; never tune on held-o
 years.
 
 - **Phase 1 (done):** `scripts/backtest.py`, out-of-time backtest of the current model.
-- **Phase 2 (done): data only; routes and scores are unchanged.**
+- **Phase 2 (done): data.**
   - `sources.py` downloads at build time (CKAN resources by exact name; the police
     ArcGIS layer paged 2,000 rows at a time with count and schema checks).
   - `collisions.py` merges police all-severity cyclist collisions (2014 on, locations
     offset to intersections, no shared id with KSI) with KSI by date, hour, and
     distance. `Collision` gained `severity` (fatal, major, injury, pdo), `source`
     (ksi, tps, both), and `date`. `Collision.ksi` is true for records in the KSI
-    dataset; the live `Router` is built from those only (`app.py`), and node
-    `collision_ids` hold KSI ids only.
+    dataset.
   - `ridership.py` estimates `bike_volume` per edge and `junction_volume` per node from
     turning-movement counts and permanent counters, flagged `measured` or estimated
     (`volume_source`). `prepare_data.py` also stores `lane_type`, `lane_installed`,
@@ -143,15 +156,21 @@ years.
     `scripts/export_routing_bundle.py`; rerun it after `prepare_data.py`.
   - The backtest's primary metric is held-out collisions (all severities) per million
     estimated bike-km. Do not change the metric or the pairs to make a model pass.
-- **Phase 3 (next):** the model. **Phase 4:** wider map, scheduled rebuild, "data
-  updated" date in the UI.
+- **Phase 3 (done): the model.** See the route-choice bullets above and the README
+  ("The model", "Backtest", "Choosing the parameters"). Held-out results at cutoffs
+  2014/2016/2018: Beginner's ridership-adjusted rate is 19-26% below the fastest
+  route's and Intermediate's 13-18% (intervals exclude no difference), Beginner lane
+  share 13-18 points above. Tests that encoded the v3 rules were rewritten with a note
+  on each (`tests/test_selection.py`, `tests/test_routing.py`, `tests/test_scoring.py`).
+- **Phase 4:** wider map, scheduled rebuild, "data updated" date in the UI.
 
 ## Intended layout and commands
 
 `prepare_data.py`: download, clean, cache graph, match infrastructure, attach risk,
 estimate ridership. `sources.py`, `collisions.py`, `ridership.py`: see scoring-v4 above.
-`routing.py`: parsing and routing model. `app.py`: Flask API and website.
-`scoring.py`: safety score formula and constants (see README).
+`routing.py`: parsing and routing model. `risk.py`: junction risk. `app.py`: Flask API
+and website. `scoring.py`: route score formula and constants (see README).
+`legacy_routing.py`: the previous model, for the backtest only.
 `traffic.py`: opt-in HERE live-traffic overlay cache; memory-only and call-budget
 capped (see README). `.env.example`: template for the git-ignored local `.env`.
 `index.html`: single-file, no-build Leaflet frontend. `tests/`: model/API tests.
@@ -221,16 +240,18 @@ Leaflet CDN assets still need internet in the browser.
 ## Current handoff
 
 The Toronto website, local data builder, Flask API, real collision layer, rider
-controls, ETA-first route cards with a safety score, local place search, and
+controls, ETA-first route cards with a score, local place search, and
 regression tests are implemented.
-The verified local build has 12,294 nodes, 29,231 edges, and 442 cyclist KSI
-collisions in coverage (370 within 30 metres of nodes). Sources span 2006–2026.
+The verified local build has 12,294 nodes, 29,231 edges, 8,479 junctions, and 6,753
+cyclist collisions in coverage (442 KSI; 6,640 within 30 metres of a node). KSI
+records span 2006–2026 and police all-severity records 2014–2026.
 See README for setup and model limitations; the public map JSON is committed,
 but each teammate must run `prepare_data.py` for their local graph cache.
 
 The opt-in live HERE traffic overlay is implemented (`traffic.py`, `/api/traffic`,
-the "Live traffic" switch, `tests/test_traffic.py`). It never feeds routing; it
-feeds the safety score only while the switch is on (`tests/test_scoring.py`).
+the "Live traffic" switch, `tests/test_traffic.py`). It never feeds the route search;
+it feeds the score only while the switch is on (`tests/test_scoring.py`), and through
+the score it can make a styled route lose to the fastest one.
 Protect the shared HERE quota: use `HERE_FIXTURE_DIR` for UI work,
 keep the real key on one demo instance, and never commit `.env` or HERE data.
 `HereClient` adds `certifi` roots to the default SSL context so macOS Python

@@ -2,8 +2,9 @@
 
 A browser website that compares the fastest bike route with the route chosen for
 the rider's style (Beginner, Intermediate, or Confident), using recorded cyclist
-collision history and the current Toronto hour, and shows each route's ETA and a
-safety score. Built for Future Legends UofT 2026.
+collisions relative to how many people ride each street, bike lanes, and the current
+Toronto hour, and shows each route's ETA and a score. Built for Future Legends UofT
+2026.
 
 Read [AGENTS.md](AGENTS.md) for the shared teammate/agent handoff and
 [the original specification](docs/bikebetter-spec.md) for the product brief.
@@ -64,7 +65,7 @@ A **Live traffic** switch on the map draws HERE's current congestion, road
 closures, and incidents over the downtown map. Routes, route costs, and the
 collision model never use it, and route requests still make no external calls.
 While the switch is on, the server's cached snapshot also feeds the traffic part of
-the safety score (see Safety score) without calling HERE. The overlay is **off
+the route score (see Route score) without calling HERE. The overlay is **off
 until someone turns the switch on**.
 
 ```sh
@@ -174,36 +175,43 @@ No bulk or offline tile downloads. See [OSM's tile usage policy](https://operati
 
 ## Data and API
 
-The verified September 19, 2026 build contains:
+The December 28, 2026 build of the current map contains:
 
 | Measure | Count |
 | --- | ---: |
-| Person rows in Toronto CSV | 20,723 |
-| Distinct collisions across the source | 7,598 |
-| Distinct cyclist-involved collisions citywide | 923 |
-| Cyclist collisions inside graph coverage | 442 |
-| Collisions within 30 m of a graph node | 370 |
+| Person rows in the City's KSI CSV | 20,723 |
+| Distinct cyclist-involved KSI collisions citywide | 923 |
+| Police-reported cyclist collisions citywide, every severity (2014 on) | 13,658 |
+| Cyclist collisions inside the map after merging the two | 6,753 |
+| ... of which KSI (killed or seriously injured) | 442 |
+| ... placed on an intersection (within 30 m of a graph node) | 6,640 |
 | Street graph nodes / directed edges | 12,294 / 29,231 |
+| Intersections (junctions) / street segments | 8,479 / 12,075 |
 
-Source years are 2006–2026, with the latest source collision dated August 29,
-2026. Counts will change when sources are refreshed.
+KSI records span 2006–2026 and police all-severity records 2014–2026; the latest
+collision is dated September 30, 2026. Counts will change when sources are refreshed.
 
-- `GET /api/health`: readiness, graph size, collision counts, coverage, build date.
+- `GET /api/health`: readiness, graph size, collision counts, coverage, build date,
+  `data_updated` (when the stalest source was downloaded), and `latest_collision_date`.
 - `POST /api/route`: the fastest (`direct`) route and the route chosen for the
-  rider's style (`safer`, from `level`: 1 Beginner, 2 Intermediate, 3 Confident),
-  each with geometry, metres, seconds, distinct collision counts, fatal subsets, and
-  a `safety` score (see Safety score); plus `selection` (how the route was chosen),
-  collision points, and snapped coordinates. The optional boolean `traffic` asks for
-  live traffic to be included in the score; `traffic_used` reports whether it was.
-  Sending `traffic` never calls HERE.
+  rider's style (`safer`, from `level`: 1 Beginner, 2 Intermediate, 3 Confident). Each
+  has geometry, metres, seconds, `collisions_total` (distinct recorded cyclist
+  collisions of any severity within 30 m of the route), `ksi_total` and `ksi_fatal`
+  (the KSI subset), `lane_share` (`protected` and `painted`, as shares of length),
+  `risk` (see below), and a `safety` score. Also `selection` (how the route was
+  chosen), KSI collision points, and snapped coordinates. The optional boolean
+  `traffic` asks for live traffic to be included in the score; `traffic_used` reports
+  whether it was. Sending `traffic` never calls HERE.
 - `GET /api/places?q=...`: local landmark/intersection search; not arbitrary
   address geocoding and no third-party geocoder.
 - `GET /api/config`: browser basemap configuration.
 - `GET /api/traffic`: opt-in live HERE overlay (compact flow and incident GeoJSON
   plus status and call budget), served from the server's cache and `ETag`
   revalidated. `/api/health` also reports a `traffic` block without calling HERE.
-- `GET /static/collisions.json`: minimal published collision points. These load
-  independently of the routing endpoint and remain visible if routing fails.
+- `GET /static/collisions.json`: every published collision point (coordinates, year,
+  and severity: `fatal`, `serious`, `injury`, or `pdo` for property damage only).
+  These load independently of the routing endpoint and remain visible if routing
+  fails.
 
 ```sh
 curl http://127.0.0.1:5001/api/health
@@ -218,163 +226,124 @@ rejected. Both paths respect the cached directed graph and retain the geometry
 of the selected parallel edge. Duration uses 14 km/h. Pins move to the actual
 street nodes; the connection from a clicked point to that node is not routed.
 
-### Model and counting
+### How routes are chosen, in one paragraph
 
-The current CSV uses `collision_id`, `accdate`, `cyclist=true`, and `Fatal Injury`.
-The parser also supports the original `ACCNUM`, `DATE`, `TIME`, `CYCLIST=Yes`,
-and `Fatal` fields. It groups person rows before filtering, keeps any cyclist
-involvement, and preserves fatal severity across the whole collision.
+BikeBetter compares the fastest route with a route for your riding style. For every
+intersection it counts police-reported collisions involving a cyclist and divides by
+an estimate of how many people ride through it, so a busy street is not marked down
+just for being busy. Serious and fatal collisions count more, older ones count less,
+and collisions from before a bike lane was built count half. One collision on a quiet
+street says little, so each intersection's rate is pulled toward the average for
+similar intersections: the same kind of street with the same kind of bike lane. A
+Beginner route prefers bike lanes and intersections with fewer recorded collisions per
+rider, and is never more than 25% longer than the fastest route (10% for Intermediate);
+Confident riders get the fastest route. Ridership is counted on about a third of the
+map and estimated on the rest. All of this describes past records; it does not predict
+what will happen on a ride.
 
-Each deduplicated record contributes to nodes within 30 metres, using metric
-coordinates (UTM zone 17N). Unmatched records remain visible on the map but do
-not affect route costs. Fatal severity has weight 3, other records weight 1.
-Records within two hours of departure get double weight, wrapping around
-midnight. Missing times get no boost. Risk is divided by a **single maximum
-across all graph nodes and all 24 hours**, with zero risk used for a graph without
-collisions. Using a common scale preserves the hour boost even if a graph has
-only one node with recorded collisions.
+### The model (`ridership-risk-v4`)
 
-The **direct** route always minimizes distance only. The route shown as **Your
-route** depends on the rider's style (the request's `level`):
-
-| Style | `level` | Your route |
-| --- | ---: | --- |
-| Confident | 3 | The **fastest** route, whatever its safety score. Speed is a constant 14 km/h, so this is the shortest route and is identical to the direct route. |
-| Intermediate | 2 | The shortest route whose safety score is **above 70** (the fastest route itself if it already qualifies). |
-| Beginner | 1 | The shortest route whose safety score is **above 90** (the fastest route itself if it already qualifies). |
-
-Distance and speed come first and safety matters only to Beginner and
-Intermediate riders, so identical routes are common and expected. "Above" is strict
-on the whole-number score the cards show, which includes live traffic while that
-switch is on.
-
-To find the shortest qualifying route, the router generates candidates from the
-fastest route toward the safest with
+**Risk per intersection** (`risk.py`). Graph nodes within 25 m form one junction, so
+a divided road's four nodes are one intersection. Each collision belongs to the
+junction of the nearest node within 30 m. For each junction:
 
 ```text
-cost = length_m + alpha × 600 m × normalized_node_risk
+rate = (weighted collisions + a) / (daily bicycles + a / stratum rate)
 ```
 
-for a rising series of `alpha` values (`CANDIDATE_ALPHAS`, 0.05 up to 40; alpha 0
-is the fastest route). Bike-lane discounts are **not** used, so the search compares
-real distance. It scores each candidate, stops at the first alpha that qualifies,
-refines that step by bisection so the detour is no longer than necessary, and
-returns the shortest qualifying candidate. The 600 m constant is a heuristic
-distance tradeoff, not a predicted injury rate. If no candidate qualifies, the
-highest-scoring route found is shown (ties go to the shorter one) and the page says
-no route reaches the target. The API's `selection` reports `target`, `met`,
-`extra_distance_m` (versus the fastest route), `same_route` (whether it is the
-fastest route itself, not merely one of equal length, which is common on Toronto's
-grid), and `candidates` (distinct routes scored). **Detours are not capped.**
+- *Weighted collisions.* Killed or seriously injured counts 3, other injury 1,
+  property damage only 0.5. The weight halves every 6 years of age. A collision from
+  before the junction's bike lane was built or upgraded (where the City gives a year)
+  counts half. A collision within two hours of the trip's hour counts double.
+- *Daily bicycles.* The estimated bicycles entering the junction on an average day
+  (see Estimated bicycle ridership).
+- *Shrinkage.* The stratum is the junction's road class (the busiest street meeting
+  there) and bike-lane type. `a` = 2: the stratum's rate carries the weight of two
+  ordinary injury collisions. So a single injury collision can raise a junction to at
+  most 1.5 times its stratum's rate however few people ride there, a junction with no
+  collisions and few riders sits at its stratum's rate rather than at zero, and a
+  junction with many riders and few collisions earns a low rate. The stratum rates are
+  pulled toward their road class, and the road classes toward the whole map, by the
+  same formula (strength 5), so laneways and paths, which have almost no records, are
+  not read as free of risk.
 
-Toronto cycling-network geometries are still matched to street edges at data build
-(0.55 for separated tracks/trails, 0.8 for painted or buffered lanes, matching at
-least 65% of an edge within 12 m, taking the less favorable of the two directions),
-and the multiplier stays on the graph, but **it no longer affects route choice or the
-score**: bike-lane use is a factor in neither.
+`relative risk` is the rate divided by the ridership-weighted mean rate of the map:
+1.0 is an average intersection crossing. On the current map it runs from 0.13 (5th
+percentile) to 1.7 (95th), and the strata sit where you would expect: local streets
+about 0.3, collectors 0.5 to 0.7, arterials 1.1 to 1.8, with protected lanes below
+unprotected streets of the same class (minor arterials 1.10 against 1.42). That is a
+description of these records, not evidence about what lanes cause.
 
-Measured on all 132 landmark-to-landmark routes at 1pm (September 19, 2026 data):
-
-| Style | Reaches its target | Identical to the fastest | Extra distance (median / worst 10%) |
-| --- | ---: | ---: | ---: |
-| Beginner | 129 of 132 | 19 | 7% / 51% |
-| Intermediate | 132 of 132 | 73 | 0% / 13% |
-| Confident | always | 132 | 0% |
-
-The worst single Beginner detour was 293% longer than the fastest route. On the 3
-Beginner routes that miss, the fastest route scores exactly 90, which is not above
-90. Fastest routes score as low as 30, and Confident riders are shown them anyway.
-Searching averages about 33 ms (Confident), 113 ms (Intermediate), and 245 ms
-(Beginner), and about 1 s at worst.
-
-The chosen route never scores below the fastest one, but because the score is a rate
-per km, a longer route can pass more recorded collisions in total. The app shows the
-counts and scores as they are and claims no universal reduction; controls never
-generate artificial changes for demonstration.
-
-The API's `hour` field still changes candidate routes and scores through the hour
-boost above, but the website has no time control and always sends the current
-Toronto hour, so it does no forecasting. Route counts are all-time, not counts of
-events occurring at that hour. Results may change after a data refresh.
-
-### Weighting comparison (historical)
-
-> This section documents the **previous lane-weighted route model**
-> (`MODEL_VERSION`, `lane-priority-node-penalty-v2`), which no longer chooses
-> routes. `scripts/evaluate_routing.py` still measures that model, not the current
-> selection rules above.
-
-The 600 m penalty was chosen after comparing 300, 600, 900, 1200, and 1800 m:
-higher penalties reduced historical counts further but sacrificed progressively
-more mapped bike-lane use. The selected value keeps substantial lane preference
-while making collision history and rider choice more influential.
-
-On all 132 directed pairs of the 12 built-in landmarks, comfortable level at 8am:
-
-| Measure | Original formula | Revised formula |
-| --- | ---: | ---: |
-| Trips with more recorded collisions than shortest route | 70 | 27 |
-| Mean share of route distance on mapped lanes/trails | 55.5% | 46.7% |
-| Median extra distance versus shortest route | 1.6% | 1.3% |
-| Routes changing between 8am and 10pm | 22 | 29 |
-| Routes changing between new and confident rider levels | 35 | 98 |
-
-Shortest routes average 28.7% mapped lane/trail coverage. Summing distinct
-collision counts per trip gives 1,278 originally and 855 after revision (33.1%
-lower). A collision can appear on several trips, so these sums are **not counts
-of unique citywide injuries**. This is a descriptive comparison used for tuning,
-not independent validation or a prediction of real-world safety. The full
-[snapshot and provenance](docs/routing-evaluation.json) can be reproduced with:
-
-```sh
-.venv/bin/python scripts/evaluate_routing.py --output docs/routing-evaluation.json
-```
-
-The original specification is kept unchanged for reference; the approved tuning
-above and the shared `AGENTS.md` describe the current model.
-
-`ksi_total` counts distinct collision IDs across visited nodes, including the
-origin; `ksi_fatal` counts the fatal subset. A record near multiple route nodes
-still counts once. The UI calls these **recorded cyclist KSI collisions**, not
-individual injured people. All-time counts remain all-time when the hour changes.
-Percent differences handle increases, ties, and zero baselines without division
-by zero.
-
-### Safety score
-
-Each route card shows the ETA as its largest text, then a **safety score out of
-100** (`scoring.py`) and the recorded-collision count:
+**Route cost** (`routing.py`).
 
 ```text
-score = 100 − collision penalty − traffic penalty, clamped to 0–100
+cost = Σ streets  length × lane factor   +   Σ intersections entered  risk_m × relative risk
 ```
 
-- **Collision penalty:** distinct recorded cyclist KSI collisions on the path, a
-  fatal collision counting 3× (the routing model's weights), divided by the
-  route's length in km (at least 1 km, so a very short trip is not blown up),
-  times 10, capped at 70. The scale was chosen on all 132 landmark-to-landmark
-  routes so scores spread out: medians of about 73 for the direct route and 82
-  for the suggested one, ranging from about 30 to 92.
+| Style | `level` | Protected / painted lane factor | `risk_m` | Longest detour |
+| --- | ---: | ---: | ---: | ---: |
+| Beginner | 1 | 0.6 / 0.8 | 20 m | 25% |
+| Intermediate | 2 | 0.8 / 0.9 | 7 m | 10% |
+| Confident | 3 | none: the fastest route | 0 | 0% |
+
+A lane factor of 0.6 means a metre on a protected lane counts as 0.6 m. `risk_m` is
+the metres of riding one average intersection crossing is worth: a Beginner will ride
+40 m further to avoid a crossing with three times the average rate. The **direct**
+route is pure distance. If the best-cost route is longer than the limit, the lane and
+risk terms are scaled back together (five bisection steps) until it fits. Any trip
+may go at least 150 m further, because a quarter more of a short trip is not enough
+to go round a block. A styled route that would score below the fastest route
+is dropped for the fastest. The API's `selection` reports `style`, `same_route`,
+`extra_distance_m`, `extra_distance_pct`, `detour_limit_pct`, `capped`, and
+`kept_fastest`.
+
+On 299 random trips of 1.5 to 5 km on the current map, a Beginner route is a median
+of 3.0% longer than the fastest (90th percentile 13%, never more than 25%) and an
+Intermediate route 0.6% (90th percentile 5%). The limit itself was reached on 1 and 6
+of those trips. On the 132 landmark trips the medians are 1.6% and 0.4%. The previous
+model's worst Beginner detour was 293%. A route takes about 3 ms to compute (10 ms at worst), against 100
+to 250 ms before, because the search now runs on arrays (`scipy.sparse.csgraph`).
+
+**Lane overrides.** `Router(..., lane_overrides={"bloor": "none"})` treats a named
+corridor's lanes as absent (or as `painted` / `protected`) in the route cost, the lane
+share, and the risk strata. Corridors are listed by street name in
+`ridership.CORRIDORS` (Bloor, Yonge, University). The graph is not modified, so a
+with/without view is two routers on one graph. An override does not change the
+ridership estimate, which still reflects the street as it was counted.
+
+**Counting.** `collisions_total` and `ksi_total` count distinct collisions within
+30 m of any node on the route, including the origin. They are raw counts and rise with
+ridership: a Beginner route passes more recorded collisions than the fastest route on
+about a third of trips, because it uses busier streets, while passing fewer per rider.
+The page therefore leads with the per-rider comparison (`risk.relative`, the sum of
+relative risk over the intersections entered) and shows the raw counts beside it.
+
+### Route score
+
+Each route card shows the ETA as its largest text, then a **score out of 100**
+(`scoring.py`):
+
+```text
+score = 100 − collision penalty − lane penalty − traffic penalty, clamped to 0–100
+```
+
+- **Collision penalty:** 30 × `risk.ratio`, capped at 60. `risk.ratio` is the
+  route's relative risk per km (routes under 1 km are divided by 1 km) as a multiple
+  of what riders typically meet on this map, which is the ridership-weighted average
+  over every street. A typical route loses 30 points.
+- **Lane penalty:** 15 × the share of the route with no bike lane. A painted lane
+  counts as half a protected one.
 - **Traffic penalty:** only when the **Live traffic** switch is on and the server
   already holds fresh HERE data. The share of the route that runs along roads HERE
   reports as congested (`jamFactor` ≥ 4, matched within 15 m, ignoring crossings
   shorter than 40 m) times 30. Closed roads are ignored: a closure to cars says
-  nothing about a bike. A route request never calls HERE; without traffic data the
-  score uses collisions only, and the results panel says which it used.
+  nothing about a bike. A route request never calls HERE.
 - The score **compares routes; it is not a prediction.** It inherits every limit
-  below (KSI only, no exposure denominator, reporting lag), and congested car
-  traffic is not the same as danger to a cyclist: the suggested route often follows
-  busier bike-lane streets and can lose more traffic points than the direct one.
-  Hover a score to see the points lost to each input.
+  below. On the 299 random trips the fastest route scores a median of 58 (25 to 89)
+  and the Beginner route 70 (35 to 91). Hover a score to see the points lost to each
+  input.
 - There is no time control and no forecasting. The website requests the current
   **Toronto** hour, read fresh on every route request.
-
-## All-severity collisions and ridership (scoring-v4, in progress)
-
-The live route model above still uses KSI collisions per km. That rate has no ridership
-behind it, so a busy street with a good bike lane looks worse than an empty one. The
-`scoring-v4` work replaces it in phases. This section covers the data added so far; it
-is in the build and the routing bundle, and **does not yet change routes or scores**.
 
 ### Collisions of every severity
 
@@ -424,9 +393,8 @@ the level of the latest count year.
 3. **A common footing.** A Poisson model fitted on sites counted more than once gives
    each year a citywide level and puts the manual counts on the video counts' scale
    (manual counts see about 17% fewer bicycles).
-4. **Streets.** Graph nodes within 25 m form one junction; a segment joins two
-   neighbouring junctions. A leg's volume is twice the bicycles that entered from it
-   (once on a one-way street).
+4. **Streets.** A segment joins two neighbouring junctions. A leg's volume is twice
+   the bicycles that entered from it (once on a one-way street).
 5. **Gaps.** A segment with no count takes the distance-weighted average of counted
    segments on the same named street within 750 m (`same_street`), else the median for
    its road class and lane type, adjusted by counted segments within 800 m (`class`).
@@ -457,50 +425,159 @@ to match. **Ridership figures are estimates, not measurements, on 70% of the map
 
 ### Backtest
 
-`scripts/backtest.py` trains a model on collisions up to a cutoff year (2014, 2016,
+`scripts/backtest.py` builds each model from data up to a cutoff year (2014, 2016,
 2018) and scores its routes on the collisions that came after, on 300 random pairs
-and the 132 landmark pairs. It runs from the committed bundle. The primary metric is
-the **ridership-adjusted collision rate**: held-out collisions of every severity near
-the routes, per million estimated bicycle-km ridden on the streets they use. Results
-are in `docs/backtest-results.json`.
+(299 routable) and the 132 landmark pairs. For the new model, "up to the cutoff" means
+collisions, bicycle counts (`routing-data/backtest-counts.json.gz`), and the bike lanes
+that existed then. It runs from committed files; results are in
+`docs/backtest-results.json`.
 
-For the current model, the Beginner route passes fewer held-out KSI collisions per km
-than the fastest route (0.66 against 0.78 at the 2016 cutoff) but its
-ridership-adjusted rate is no lower (9.9 against 9.7 per million bike-km; ratio 1.03,
-95% interval 1.00 to 1.06), and it spends less of its length on bike lanes (24%
-against 29%). In other words, it finds emptier streets, not streets with fewer
-recorded collisions per rider. Intermediate is indistinguishable from the fastest
-route on every measure.
+The primary metric is the **ridership-adjusted collision rate**: held-out collisions
+of every severity within 30 m of the routes, per million estimated bicycle-km ridden
+on the streets they use. All figures are ratios to the fastest route on the same
+pairs, with 95% bootstrap intervals over pairs.
+
+| Cutoff, pairs | Beginner, new model | Intermediate, new model | Beginner, previous model |
+| --- | ---: | ---: | ---: |
+| 2014, random | 0.77 (0.74–0.81) | 0.84 (0.80–0.87) | 1.00 (0.97–1.03) |
+| 2014, landmarks | 0.81 (0.76–0.86) | 0.87 (0.82–0.93) | 0.98 (0.92–1.03) |
+| 2016, random | 0.75 (0.71–0.78) | 0.82 (0.78–0.85) | 1.03 (1.00–1.06) |
+| 2016, landmarks | 0.80 (0.75–0.85) | 0.83 (0.79–0.88) | 0.98 (0.92–1.05) |
+| 2018, random | 0.74 (0.71–0.78) | 0.82 (0.78–0.85) | 1.02 (0.99–1.06) |
+| 2018, landmarks | 0.79 (0.74–0.84) | 0.85 (0.80–0.90) | 0.98 (0.92–1.05) |
+
+Against the three targets set for this work, on held-out years:
+
+- **Beginner has a lower ridership-adjusted rate than the fastest route, with an
+  interval that excludes no difference: met** at every cutoff on both sets of pairs
+  (19% to 26% lower).
+- **Beginner lane share at least that of the fastest route: met.** It is 13 to 18
+  points higher (for example 47% against 29% at the 2018 cutoff), where the previous
+  model was 3 to 9 points lower.
+- **Intermediate shows a measurable benefit: met** (13% to 18% lower, intervals
+  exclude no difference) for a median detour under 1%.
+
+Checks on that result:
+
+- *KSI collisions only.* Beginner is 15% to 28% lower and every interval excludes no
+  difference, though they are wide (the widest is 0.71–0.99). Intermediate is 9% to 21%
+  lower, and on the landmark pairs its interval includes no difference at all three
+  cutoffs: there are too few KSI collisions to tell.
+- *No ridership adjustment at all.* Beginner routes pass 19% to 23% fewer held-out
+  collisions per km than the fastest route. The result does not depend on the
+  ridership denominator.
+- *Ridership as estimated at the cutoff*, in place of today's: 26% to 34% lower. The
+  result does not come from today's ridership being higher on streets that got lanes
+  after the cutoff.
+- *Rider-weighted rate* (each collision counted as 1 / the bicycles through its
+  intersection): 14% to 33% lower.
+- *The previous model* passes fewer collisions per km (0.82 of the fastest route's at
+  the 2016 cutoff) but no fewer per rider (1.03): it found emptier streets.
+
+What the backtest cannot show:
+
+- It compares routes on recorded collisions near them. It does not measure injuries
+  avoided, and a recorded collision is counted for every route that passes it.
+- The intervals resample pairs. Routes overlap and collisions are few at any one
+  place, so the true uncertainty is wider than the intervals.
+- Lane share is measured on today's cycling map, and the primary metric's ridership
+  is today's estimate.
+- Ridership is an estimate on most streets, typically off by a factor of 1.5.
+
+### Choosing the parameters
+
+Parameters were chosen on **inner validation splits** only: for each cutoff, the model
+was built from data up to two years before it and scored on those two years. The
+held-out years of every cutoff were opened once, after the parameters were fixed.
+
+- *Half-life, prior strength, pre-lane discount.* Chosen for predicting where the
+  validation years' collisions fell (Poisson likelihood per junction). The junction
+  model beat a stratum-only model by a wide margin at every cutoff. The half-life
+  barely matters (3, 6, 10 years, or none); 6 was kept. The best prior strength fell
+  from 4 to 0.5 as data grew; it is held at 2 so that one collision cannot dominate,
+  which the brief requires and which costs little likelihood. The **pre-lane discount
+  is a judgment, not a fitted value**: the likelihood slightly preferred no discount,
+  but it predicts counts, and counts can stay level after a lane is built while
+  ridership rises. Routes were insensitive to all three (the validation rate moved
+  less than 2%).
+- *Lane factors and `risk_m`.* A grid of 20 settings, scored on the validation years
+  with the primary metric. The lane preference alone and the risk term alone each
+  lowered the rate by 8% to 13%; together 15% to 25%. Beyond the chosen values the
+  rate barely improved and detours kept growing.
+- *Detour limits* are product choices: 25% and 10%.
+- *Time-of-day boost.* Kept from the previous model. On validation years it made
+  almost no difference to predicting where collisions at a given hour fell (−0.014,
+  +0.005, +0.028 log-likelihood per collision).
+
+Known leakage and soft spots:
+
+- **One setting is used at every cutoff**, and it was read off all three inner
+  splits. Collisions from 2015 to 2018 informed it, and those years lie inside the
+  held-out windows of the 2014 and 2016 cutoffs. The 2014 split alone picks the same
+  setting, and the 2018 cutoff is free of this.
+- The seasonal and hour-of-day factors for scaling counts come from permanent-counter
+  data of every year, including years after a cutoff. They describe how cycling
+  varies over a day and a year, not where people ride.
+- The street graph, the lane geometry, and the matching of lanes to streets are
+  today's. Lane status in a past year comes from the City's install and upgrade
+  years; a lane with no year is assumed to have always existed, and a removed lane
+  is not in the file at all.
+- The model's structure was settled while looking at the inner splits. That is not
+  the held-out data, but it is not independent of the same city's later years either.
+
+### Previous models (historical)
+
+`legacy_routing.py` freezes the September 2026 model for the backtest's baseline:
+KSI collisions per km with no ridership, node risk within 30 m, no lane preference,
+and "the shortest route scoring above 90 (Beginner) or 70 (Intermediate)" with
+uncapped detours. `scripts/evaluate_routing.py` and `docs/routing-evaluation.json`
+record an older comparison still, of the original and the lane-weighted v2 edge
+costs on the landmark pairs. Neither chooses routes on the website.
 
 ## Limitations
 
-- **Reporting lag:** recent months appear artificially quiet. The original
-  brief says 2–3 months; current [City guidance](https://www.toronto.ca/services-payments/streets-parking-transportation/road-safety/vision-zero/vision-zero-dashboard/seriously-injured-vision-zero/)
-  says serious-injury verification can take six months or more.
-- **2014 reporting change:** reporting criteria changed; pre/post-2014 counts
-  are not directly comparable.
-- **No exposure denominator:** counts have no cyclist-volume baseline. An
-  untraveled or underreported street can have no records. Zero is not proof of
-  safety. The weights are heuristic, not calibrated injury probabilities.
-- **Location offset:** privacy-adjusted intersection locations underrepresent
-  mid-block risk. A 30 m cutoff also leaves some records unmatched. Nearby nodes
-  may share a record; route counts deduplicate it, but costs apply node by node.
-- **Lane matching fix:** a City bikeway row with a blank low-order type (trails,
-  two-way cycle tracks) was read as "no lane" before the scoring-v4 data work; it now
-  takes its high-order type. Mapped lanes rose from 2,691 to 3,405 edges.
-- **Infrastructure matching:** spatial overlap is approximate and does not
-  resolve every directional lane, parallel street, barrier, or recent removal.
-  Infrastructure and graph snapshots can differ in age. No live closures or
-  turn restrictions beyond the downloaded graph are modeled.
-- **Coverage:** only the bounded downtown graph is supported. A route may leave
-  out a better alternative outside the box. Search covers selected landmarks
-  and graph intersections rather than every Toronto address.
+- **Not a prediction.** Routes and scores describe past police records relative to
+  estimated ridership. A low rate is not proof that a street is free of danger, and
+  the weights are judgments, not calibrated injury probabilities.
+- **Ridership is mostly estimated.** 30% of street length has a count on it. The
+  rest is inferred, typically within a factor of 1.5 and sometimes much further off,
+  and class-based estimates read high where tested. Counts are single days scaled to
+  a year. Laneways and paths have very few counts.
+- **Collisions with motor vehicles only.** Both sources record collisions involving a
+  motor vehicle or streetcar (the KSI data adds dooring from 2023). Falls, streetcar
+  tracks, collisions between cyclists or with pedestrians, and near misses are not in
+  the data, so off-street trails look better than they may be for those.
+- **Reporting.** Minor collisions are under-reported to police, and unevenly.
+  Serious-injury verification can take six months or more
+  ([City guidance](https://www.toronto.ca/services-payments/streets-parking-transportation/road-safety/vision-zero/vision-zero-dashboard/seriously-injured-vision-zero/)),
+  so recent months look quiet. KSI reporting criteria changed in 2014.
+- **Two periods.** KSI records start in 2006, all-severity records in 2014. The age
+  decay makes the early years count for little, but they are not on the same footing.
+- **Locations.** Police locations are offset to the nearest intersection, and 6% of
+  police records have no location and are dropped. Risk attaches to intersections;
+  mid-block conditions are not modelled. 113 collisions inside the map are further
+  than 30 m from any graph node and affect nothing.
+- **Bike lanes.** Matching lanes to streets is approximate and does not resolve
+  every directional lane, parallel street, or barrier. Install and upgrade years come
+  from the City's file; a lane with no year is treated as always there. The file is
+  refreshed about twice a year, so a recent removal can still be shown as a lane.
+  Halving collisions from before a lane was built is a judgment the data neither
+  supports nor contradicts.
+- **Lane-matching fix.** A City bikeway row with a blank low-order type (trails,
+  two-way cycle tracks) was read as "no lane" before scoring-v4; it now takes its
+  high-order type. Mapped lanes rose from 2,691 to 3,405 edges.
+- **Time of day.** There is no ridership by hour, so the two-hour boost shifts the
+  pattern of risk without knowing how many people ride at that hour.
+- **Coverage:** only the bounded graph is supported. A route may leave out a better
+  alternative outside the box. Search covers selected landmarks and graph
+  intersections rather than every Toronto address. No live closures or turn
+  restrictions beyond the downloaded graph are modelled.
 - **Parking and theft data:** the parking datasets lag the street and may include
   spots that are full, private-access, or seasonal; capacity is missing for most
   street rings. Theft points are reports, not a rate, and many share one location.
   Neither is live. The yellow path ignores riding style, traffic, and collisions.
 - **Historical interpretation:** cyclist involvement does not mean every
-  injured person in the collision was a cyclist. Counts describe reported KSI
+  injured person in the collision was a cyclist. Counts describe reported
   collision events involving cyclists, not cyclist casualties or present danger.
 
 ## Sources and attribution
@@ -532,11 +609,14 @@ AGENTS.md                   Shared teammate and agent instructions
 docs/bikebetter-spec.md      Original supplied specification
 index.html                 Responsive, no-build website
 app.py                     Flask website, validation, and API
-routing.py                 CSV parser, node risk, route calculations
+routing.py                 CSV parser and the route model (riding styles, detour limit)
+risk.py                    Collision rate per intersection, relative to ridership
+scoring.py                 Route score (collisions per rider, lanes, optional live traffic)
+legacy_routing.py          The previous model, frozen as the backtest baseline
+geo.py                     Shared map projection
 sources.py                 Build-time downloads (City open data, police collisions)
 collisions.py              Merges police all-severity collisions with KSI records
 ridership.py               Bicycle volume per street segment from City counts
-scoring.py                 Safety score (collisions + optional live traffic)
 traffic.py                 Opt-in HERE live-traffic cache (budget-capped, in-memory)
 .env.example               Template for the git-ignored local .env
 prepare_data.py             Repeatable official-data download/cache build
@@ -547,14 +627,16 @@ static/bike-thefts.json    Bike theft points (lat, lng, year, premises; no ids)
 static/bike-parking.json   Existing bike parking spots (lat, lng, kind, capacity)
 tests/test_parking.py      Theft/parking data, nearest-parking route, no effect on blue routes
 tests/test_routing.py       Parser, model, and API regression tests
+tests/test_risk.py          Shrinkage, severity, age, lane-date, and hour weights
+tests/test_backtest.py      Backtest arithmetic and the frozen previous model
 tests/test_traffic.py       Traffic cache, HERE client, and overlay API tests (no network)
 tests/test_scoring.py       Score formula, congestion matching, and score API tests
-tests/test_selection.py     Riding-style route selection and the selection API field
+tests/test_selection.py     Riding styles, detour limit, score guard, lane overrides
 tests/test_navbar.py        Shared navbar: identical markup on both pages, fixed, layout below it
 static/navbar.css           Shared fixed navbar styles (BikeBetter · Toronto, Map/Rentals, sign in/out)
 static/nav-auth.js          Sign in/out for the navbar on the map page (Rentals wires its own in rentals.js)
 scripts/browser_smoke.mjs   Desktop/mobile interaction and failure checks
-scripts/evaluate_routing.py Original/current real-route comparison
+scripts/evaluate_routing.py Historical comparison of the two oldest edge costs
 docs/routing-evaluation.json Recorded comparison with source provenance
 scripts/backtest.py         Out-of-time backtest with the ridership-adjusted metric
 docs/backtest-results.json  Recorded backtest results
@@ -600,7 +682,8 @@ For the browser smoke check, start Flask, start Chrome with
 `http://127.0.0.1:5001`. With Node 22 or newer, run
 `node scripts/browser_smoke.mjs`. It checks clicks, local search, the ETA-first
 cards and scores, riding styles, stale responses, routing failure, and mobile
-controls. Screenshots go
+controls. It was last run against the September 2026 model; only its caption check
+was updated for scoring-v4, and it has not been re-run since. Screenshots go
 to the ignored `artifacts/` directory.
 
 For the presentation, [labelled demo listings and missing-bike reports](docs/demo-data.md)
