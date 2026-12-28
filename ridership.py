@@ -41,7 +41,7 @@ from datetime import date
 
 from scipy.spatial import cKDTree
 
-from routing import PROJECT
+from geo import PROJECT
 
 # TMC counting hours by `count_duration` (checked against the raw 15-minute rows).
 TMC_WINDOWS = {
@@ -90,14 +90,45 @@ def edge_road_class(data):
     return data.get("road_class") or road_class(data.get("highway"))
 
 
-def lane_type_as_of(data, year=None):
+# Corridors whose bike lanes can be switched for a with/without comparison, by the street
+# names OpenStreetMap gives their edges. Add a corridor here to make it overridable.
+CORRIDORS = {
+    "bloor": ("Bloor Street West", "Bloor Street East"),
+    "yonge": ("Yonge Street",),
+    "university": ("University Avenue", "Queen's Park Crescent East", "Queen's Park Crescent West",
+                   "Queen's Park"),
+}
+
+
+def corridor_of(data):
+    """The CORRIDORS key an edge belongs to, by street name, or None."""
+    name = data.get("name")
+    names = name if isinstance(name, (list, tuple)) else [name]
+    for key, streets in CORRIDORS.items():
+        if any(street in streets for street in names):
+            return key
+    return None
+
+
+def lane_type_as_of(data, year=None, overrides=None):
     """An edge's bike-lane type in `year` (None = today): protected, painted, or none.
 
     Uses the City's install and upgrade years. A lane upgraded after `year` is taken to
     have been a painted lane before the upgrade (the City file records only today's type).
     Trails count as protected.
+
+    `overrides` ({corridor: lane type}, e.g. {"bloor": "none"}) replaces the lane type on a
+    whole named corridor, for comparing routes with and without its lanes. It changes the
+    lane only: the ridership estimate still reflects the street as counted.
     """
-    lane = data.get("lane_type", "none")
+    if overrides:
+        corridor = corridor_of(data)
+        if corridor in overrides:
+            return overrides[corridor]
+    lane = data.get("lane_type")
+    if lane is None:                       # graphs from before lane types: only the multiplier
+        multiplier = float(data.get("lane_multiplier", 1.0))
+        lane = "protected" if multiplier <= 0.55 else "painted" if multiplier < 1.0 else "none"
     if lane == "none" or year is None:
         return lane
     installed, upgraded = data.get("lane_installed"), data.get("lane_upgraded")
