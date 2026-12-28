@@ -111,9 +111,45 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
   serious-injury reporting can lag **six months or more**, updating the spec's
   older 2–3 month estimate.
 
+## scoring-v4 (in progress, branch `scoring-v4`)
+
+Replacing KSI-per-km risk with risk relative to ridership, in phases. Do not push or
+deploy this branch without the user's say-so. Rules the user set for this work: no
+invented or placeholder data (stop if a source is unavailable); never commit raw data,
+person-level rows, police event ids, or keys; in new UI copy say "fewer recorded
+collisions", never "safer" or "safe"; update tests that encode old behaviour and
+explain each change rather than deleting or weakening them; never tune on held-out
+years.
+
+- **Phase 1 (done):** `scripts/backtest.py`, out-of-time backtest of the current model.
+- **Phase 2 (done): data only; routes and scores are unchanged.**
+  - `sources.py` downloads at build time (CKAN resources by exact name; the police
+    ArcGIS layer paged 2,000 rows at a time with count and schema checks).
+  - `collisions.py` merges police all-severity cyclist collisions (2014 on, locations
+    offset to intersections, no shared id with KSI) with KSI by date, hour, and
+    distance. `Collision` gained `severity` (fatal, major, injury, pdo), `source`
+    (ksi, tps, both), and `date`. `Collision.ksi` is true for records in the KSI
+    dataset; the live `Router` is built from those only (`app.py`), and node
+    `collision_ids` hold KSI ids only.
+  - `ridership.py` estimates `bike_volume` per edge and `junction_volume` per node from
+    turning-movement counts and permanent counters, flagged `measured` or estimated
+    (`volume_source`). `prepare_data.py` also stores `lane_type`, `lane_installed`,
+    `lane_upgraded`, and `road_class` on edges. Lane status for a past year comes from
+    `ridership.lane_type_as_of`.
+  - The bundle is version 2 (`graph_bundle.py`); version 1 still loads.
+    `routing-data/backtest-counts.json.gz` holds per-site count volumes using counts
+    only up to 2012, 2014, 2016, 2018, and all years, so a backtest never sees later
+    counts. `docs/data-quality.json` is the coverage report. Both are copied by
+    `scripts/export_routing_bundle.py`; rerun it after `prepare_data.py`.
+  - The backtest's primary metric is held-out collisions (all severities) per million
+    estimated bike-km. Do not change the metric or the pairs to make a model pass.
+- **Phase 3 (next):** the model. **Phase 4:** wider map, scheduled rebuild, "data
+  updated" date in the UI.
+
 ## Intended layout and commands
 
-`prepare_data.py`: download, clean, cache graph, match infrastructure, attach risk.
+`prepare_data.py`: download, clean, cache graph, match infrastructure, attach risk,
+estimate ridership. `sources.py`, `collisions.py`, `ridership.py`: see scoring-v4 above.
 `routing.py`: parsing and routing model. `app.py`: Flask API and website.
 `scoring.py`: safety score formula and constants (see README).
 `traffic.py`: opt-in HERE live-traffic overlay cache; memory-only and call-budget

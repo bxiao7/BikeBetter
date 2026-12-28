@@ -34,9 +34,11 @@ time-of-day control and no forecasting). A third map click starts a new route. T
 calculation, never a canned response.
 
 The first data build requires internet and can take several minutes. It downloads
-the official KSI CSV, a 4 km bounding box around U of T from OpenStreetMap, and
-Toronto's cycling network. Subsequent builds reuse the local source files and
-graph. Route requests and place searches make **no external API calls**.
+the official KSI CSV, every Toronto Police collision record involving a bicycle, a
+4 km bounding box around U of T from OpenStreetMap, Toronto's cycling network, and
+the City's bicycle counts (intersection turning-movement counts and permanent
+counters). Subsequent builds reuse the local source files and graph. Route requests
+and place searches make **no external API calls**.
 
 ```sh
 .venv/bin/python prepare_data.py --refresh       # Refresh City data, reuse graph
@@ -367,6 +369,109 @@ score = 100 − collision penalty − traffic penalty, clamped to 0–100
 - There is no time control and no forecasting. The website requests the current
   **Toronto** hour, read fresh on every route request.
 
+## All-severity collisions and ridership (scoring-v4, in progress)
+
+The live route model above still uses KSI collisions per km. That rate has no ridership
+behind it, so a busy street with a good bike lane looks worse than an empty one. The
+`scoring-v4` work replaces it in phases. This section covers the data added so far; it
+is in the build and the routing bundle, and **does not yet change routes or scores**.
+
+### Collisions of every severity
+
+`collisions.py` adds the Toronto Police Service *Traffic Collisions* open data: every
+reported collision flagged as involving a bicycle, 2014 to September 2026 (13,658
+records citywide, Open Government Licence – Ontario). `sources.py` pages through the
+service 2,000 rows at a time and fails if the row count or the schema is not what it
+expects. Against the KSI data it adds injury and property-damage-only collisions, about
+15 times as many events inside the map.
+
+- **Severity is coarse.** The police data has only yes/no flags, giving `fatal`,
+  `injury`, or `pdo` (property damage only, including fail-to-remain). `major` (serious
+  injury) comes only from a matching KSI record.
+- **Locations are offset to the nearest intersection** by the police for privacy, and
+  871 records (6%) have no coordinates. Mid-block collisions therefore sit on an
+  intersection. KSI locations are not offset.
+- **The two datasets share no identifier.** A serious collision since 2014 is in both,
+  so they are deduplicated on what they do share: the same date, the same hour (± 1),
+  and within 500 m, nearest first, one to one. Two fatal records on the same date and
+  hour match up to 1.5 km apart, and a KSI record may pair with a police record that
+  has no coordinates when exactly one shares its date and hour. A matched pair is one
+  record with the KSI location and severity. This matches 482 of the 513 cyclist KSI
+  collisions since 2014 (94%; median 8 m apart, 99% within 465 m) and 31 of the 36
+  police fatal records. The 31 unmatched KSI records stay as KSI-only records, so at
+  worst a few events are counted twice among about 13,000. Police records without
+  coordinates that match nothing (843) cannot be mapped and are dropped.
+- Police event ids never leave the git-ignored `data/` folder. The public bundle
+  carries coordinates, year, hour, and severity only.
+
+Inside the current map this gives 6,753 cyclist collisions: 23 fatal, 421 serious,
+4,459 other injury, 1,850 property damage only.
+
+### Estimated bicycle ridership
+
+`ridership.py` estimates the two-way daily bicycle volume on every street segment, at
+the level of the latest count year.
+
+1. **Counts.** The City's turning-movement counts record the bicycles entering an
+   intersection from each side, on one day, for 8 hours (to 2023, manual) or 14 hours
+   (from September 2023, video). Counts from 2010 on are used (15,420 citywide, 1,390
+   sites on the map); a zero before 2014 is dropped because bicycles were not recorded
+   in every study then.
+2. **Scaling to an average day.** Each count is divided by the share of a day's cycling
+   inside its counting hours (48% for the 8-hour windows, 82% for 14 hours), its
+   month's factor (January 0.37 to July 1.52), and its weekday factor. All three come
+   from the City's permanent counters.
+3. **A common footing.** A Poisson model fitted on sites counted more than once gives
+   each year a citywide level and puts the manual counts on the video counts' scale
+   (manual counts see about 17% fewer bicycles).
+4. **Streets.** Graph nodes within 25 m form one junction; a segment joins two
+   neighbouring junctions. A leg's volume is twice the bicycles that entered from it
+   (once on a one-way street).
+5. **Gaps.** A segment with no count takes the distance-weighted average of counted
+   segments on the same named street within 750 m (`same_street`), else the median for
+   its road class and lane type, adjusted by counted segments within 800 m (`class`).
+
+Every edge carries `bike_volume` and `volume_source` (`measured`, `same_street`,
+`class`, or `junction` for the few metres inside an intersection), and every node its
+junction's entering volume and whether that was `measured` or `estimated`.
+
+Coverage and quality on the current map (full report: `docs/data-quality.json`):
+
+| Measure | Value |
+| --- | ---: |
+| Street length with a count on it | 30% |
+| ... estimated from the same street | 21% |
+| ... estimated from road class, lane type, and nearby counts | 44% |
+| Collisions at a junction with its own count | 78% |
+| Hidden-count test: typical error, all estimates | × 1.5 |
+| ... within a factor of 2 | 68% |
+| ... rank correlation with the hidden counts | 0.85 |
+| ... class-based estimates alone: typical error | × 2.6 |
+
+The hidden-count test removes a fifth of the counted sites at a time and predicts them
+from the rest. Class-based estimates are rough and read about 45% high where tested.
+Permanent counters read higher than the one-day counts beside them (intersection
+counts are about 70% of the counter at the 9 places with both), so intersection counts
+are the common yardstick and a counter only fills a segment that has no count, scaled
+to match. **Ridership figures are estimates, not measurements, on 70% of the map.**
+
+### Backtest
+
+`scripts/backtest.py` trains a model on collisions up to a cutoff year (2014, 2016,
+2018) and scores its routes on the collisions that came after, on 300 random pairs
+and the 132 landmark pairs. It runs from the committed bundle. The primary metric is
+the **ridership-adjusted collision rate**: held-out collisions of every severity near
+the routes, per million estimated bicycle-km ridden on the streets they use. Results
+are in `docs/backtest-results.json`.
+
+For the current model, the Beginner route passes fewer held-out KSI collisions per km
+than the fastest route (0.66 against 0.78 at the 2016 cutoff) but its
+ridership-adjusted rate is no lower (9.9 against 9.7 per million bike-km; ratio 1.03,
+95% interval 1.00 to 1.06), and it spends less of its length on bike lanes (24%
+against 29%). In other words, it finds emptier streets, not streets with fewer
+recorded collisions per rider. Intermediate is indistinguishable from the fastest
+route on every measure.
+
 ## Limitations
 
 - **Reporting lag:** recent months appear artificially quiet. The original
@@ -380,6 +485,9 @@ score = 100 − collision penalty − traffic penalty, clamped to 0–100
 - **Location offset:** privacy-adjusted intersection locations underrepresent
   mid-block risk. A 30 m cutoff also leaves some records unmatched. Nearby nodes
   may share a record; route counts deduplicate it, but costs apply node by node.
+- **Lane matching fix:** a City bikeway row with a blank low-order type (trails,
+  two-way cycle tracks) was read as "no lane" before the scoring-v4 data work; it now
+  takes its high-order type. Mapped lanes rose from 2,691 to 3,405 edges.
 - **Infrastructure matching:** spatial overlap is approximate and does not
   resolve every directional lane, parallel street, barrier, or recent removal.
   Infrastructure and graph snapshots can differ in age. No live closures or
@@ -398,6 +506,10 @@ score = 100 − collision penalty − traffic penalty, clamped to 0–100
 ## Sources and attribution
 
 - [Toronto KSI collision dataset](https://open.toronto.ca/dataset/motor-vehicle-collisions-involving-killed-or-seriously-injured-persons/)
+- [Toronto Police Service Traffic Collisions open data](https://data.torontopolice.on.ca/datasets/TorontoPS::traffic-collisions-open-data-asr-t-tbl-001/about)
+  (Open Government Licence – Ontario)
+- [Toronto turning movement counts](https://open.toronto.ca/dataset/traffic-volumes-at-intersections-for-all-modes/)
+  and [permanent bicycle counters](https://open.toronto.ca/dataset/permanent-bicycle-counters/)
 - [Toronto cycling network](https://open.toronto.ca/dataset/cycling-network/)
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via
   [OSMnx](https://osmnx.readthedocs.io/en/stable/)
@@ -407,8 +519,8 @@ score = 100 − collision penalty − traffic penalty, clamped to 0–100
   and the [City of Toronto bicycle parking datasets](https://open.toronto.ca/dataset/street-furniture-bicycle-parking/)
 
 Contains information licensed under the Open Government Licence – Toronto.
-Bike theft data contains information licensed under the Open Government
-Licence – Ontario (Toronto Police Service).
+Bike theft and all-severity collision data contain information licensed under the
+Open Government Licence – Ontario (Toronto Police Service).
 The public collision JSON contains only published coordinates, year, and severity;
 raw person-level data and trusted local pickle caches are excluded from Git.
 Only load pickle files created locally by the build script.
@@ -421,6 +533,9 @@ docs/bikebetter-spec.md      Original supplied specification
 index.html                 Responsive, no-build website
 app.py                     Flask website, validation, and API
 routing.py                 CSV parser, node risk, route calculations
+sources.py                 Build-time downloads (City open data, police collisions)
+collisions.py              Merges police all-severity collisions with KSI records
+ridership.py               Bicycle volume per street segment from City counts
 scoring.py                 Safety score (collisions + optional live traffic)
 traffic.py                 Opt-in HERE live-traffic cache (budget-capped, in-memory)
 .env.example               Template for the git-ignored local .env
@@ -441,6 +556,12 @@ static/nav-auth.js          Sign in/out for the navbar on the map page (Rentals 
 scripts/browser_smoke.mjs   Desktop/mobile interaction and failure checks
 scripts/evaluate_routing.py Original/current real-route comparison
 docs/routing-evaluation.json Recorded comparison with source provenance
+scripts/backtest.py         Out-of-time backtest with the ridership-adjusted metric
+docs/backtest-results.json  Recorded backtest results
+docs/data-quality.json      Coverage and quality of the collision and ridership data
+routing-data/               Committed routing bundle and per-cutoff count volumes
+tests/test_collisions.py    Police data parsing, deduplication, paging
+tests/test_ridership.py     Count scaling, street matching, gap filling
 data/                      Ignored raw data and graph cache
 ```
 
