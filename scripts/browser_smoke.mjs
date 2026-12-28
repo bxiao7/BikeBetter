@@ -112,7 +112,7 @@ try {
   checks.push("Two map clicks produce real route counts and honest comparison");
   assert(
     await evaluate(
-      "/^(<1|\\d+)min$/.test($('direct-eta').textContent) && $('direct-caption').textContent.includes('recorded cyclist KSI collision')",
+      "/^(<1|\\d+)min$/.test($('direct-eta').textContent) && $('direct-caption').textContent.includes('recorded cyclist collision')",
     ),
   );
   assert(

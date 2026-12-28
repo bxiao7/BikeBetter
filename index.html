@@ -1044,7 +1044,8 @@
               <button data-level="3" aria-pressed="false">Confident</button>
             </div>
             <p class="rider-copy" id="rider-copy">
-              Shortest route that scores above 70.
+              Leans toward bike lanes and streets with fewer recorded
+              collisions per rider. At most 10% longer than the fastest route.
             </p>
           </section>
         </div>
@@ -1132,7 +1133,8 @@
           </svg>
           <h3>Every route has a history.</h3>
           <p>
-            See the recorded cyclist collisions along two ways to get there.
+            Compare recorded cyclist collisions, ridership, and bike lanes
+            along two ways to get there.
             Choose your points on the map to begin.
           </p>
           <button class="example-button" id="example">
@@ -1182,12 +1184,16 @@
             <span id="parking-text"></span>
           </div>
           <div class="comparison-note">
-            KSI = killed or seriously injured. Counts are distinct reported
-            collisions, across
-            <span id="record-years">all recorded years</span>. Safety score =
-            100 minus points for recorded collisions per km (and for congested
-            roads when Live traffic is on). It compares routes; it is not a
-            prediction. <span id="score-basis"></span>
+            Counts are distinct police-reported collisions involving a cyclist
+            within 30 m of the route: every severity since 2014, and KSI
+            (killed or seriously injured) across
+            <span id="record-years">all recorded years</span>. A busy street
+            has more of them simply because more people ride it, so the score
+            compares collisions with how many people ride there: 100 minus
+            points for recorded collisions per rider and for riding without a
+            bike lane (and for congested roads when Live traffic is on).
+            Ridership is estimated on most streets. The score compares routes;
+            it is not a prediction. <span id="score-basis"></span>
           </div>
         </div>
         <div class="error" id="error" role="status" hidden></div>
@@ -1230,7 +1236,7 @@
         request: 0,
         controller: null,
       };
-      let map, collisionLayer, theftLayer, routeTimer;
+      let map, collisionLayer, collisionRenderer, theftLayer, routeTimer;
       let trafficLayer, incidentLayer, trafficRenderer;
       const hourLabel = (h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
       // "Now" is Toronto time, whatever the viewer's device clock says. There is
@@ -1266,38 +1272,59 @@
       function renderSafety(key, route) {
         const safety = route.safety;
         $(`${key}-score`).textContent = String(safety.score);
-        const parts = [`Recorded collisions −${safety.collision_penalty}`];
+        const parts = [
+          `Recorded collisions per rider −${safety.collision_penalty}`,
+          `No bike lane −${safety.lane_penalty}`,
+        ];
         if (safety.traffic_penalty !== null)
           parts.push(`Live traffic −${safety.traffic_penalty}`);
         $(`${key}-score-line`).title = `Points lost: ${parts.join(" · ")}`;
-        const count = route.ksi_total;
+        const count = route.collisions_total;
+        const lanes = Math.round(
+          100 * (route.lane_share.protected + route.lane_share.painted),
+        );
         $(`${key}-caption`).textContent =
-          `${count.toLocaleString()} recorded cyclist KSI collision${count === 1 ? "" : "s"} along this path`;
+          `${count.toLocaleString()} recorded cyclist collision${count === 1 ? "" : "s"} along this path` +
+          ` (${route.ksi_total.toLocaleString()} KSI) · ${lanes}% on bike lanes`;
+      }
+      // The comparison that matters to one rider: recorded collisions relative to
+      // how many people ride each intersection, summed over the trip.
+      function perRiderDifference(direct, chosen) {
+        const before = direct.risk.relative,
+          after = chosen.risk.relative;
+        if (!(before > 0) || Math.abs(after - before) / before < 0.005)
+          return "Same recorded collisions per rider";
+        const percent = Math.round((Math.abs(after - before) / before) * 100);
+        return `${percent}% ${after < before ? "fewer" : "more"} recorded collisions per rider`;
       }
       const STYLE_NAMES = { 1: "Beginner", 2: "Intermediate", 3: "Confident" };
       const STYLE_COPY = {
-        1: "Shortest route that scores above 90, if one exists.",
-        2: "Shortest route that scores above 70.",
-        3: "Always the fastest route, whatever its score.",
+        1: "Prefers bike lanes and streets with fewer recorded collisions per rider. At most 25% longer than the fastest route.",
+        2: "Leans toward bike lanes and streets with fewer recorded collisions per rider. At most 10% longer than the fastest route.",
+        3: "Always the fastest route.",
       };
-      // Says in plain words how the route was chosen, including when nothing qualified.
+      // Says in plain words how the route was chosen.
       function selectionNote(selection, level) {
         if (!selection) return "";
-        if (selection.target === null)
-          return "Confident: the fastest route, whatever its safety score.";
+        if (selection.style === null) return "Confident: the fastest route.";
         const name = STYLE_NAMES[level];
         const extra = selection.extra_distance_m;
-        if (!selection.met)
-          return `${name}: no route scores above ${selection.target} here, so this is the safest one we found.`;
+        const limit = selection.detour_limit_pct;
+        if (selection.kept_fastest)
+          return `${name}: the alternative we found scores lower than the fastest route, so this is the fastest route.`;
         if (selection.same_route)
-          return `${name}: the fastest route already scores above ${selection.target}.`;
+          return selection.capped
+            ? `${name}: nothing better fits within ${limit}% of the fastest route's length, so this is the fastest route.`
+            : `${name}: the fastest route is already the best fit for this riding style.`;
+        const why =
+          "for more bike lane or fewer recorded collisions per rider";
         if (extra < 1)
-          return `${name}: a route as short as the fastest that scores above ${selection.target}.`;
+          return `${name}: a different route of the same length, ${why}.`;
         const longer =
           extra < 1000
             ? `${Math.round(extra)} m`
             : `${(extra / 1000).toFixed(1)} km`;
-        return `${name}: the shortest route we found scoring above ${selection.target}, ${longer} longer than the fastest.`;
+        return `${name}: ${longer} longer than the fastest route, ${why}.${selection.capped ? ` Held to the ${limit}% limit.` : ""}`;
       }
       const reducedMotion = matchMedia(
         "(prefers-reduced-motion: reduce)",
@@ -1429,21 +1456,29 @@
         updateHint();
         show("empty");
       }
+      const SEVERITY_LABELS = {
+        fatal: "Fatal",
+        serious: "Serious injury",
+        injury: "Injury",
+        pdo: "Property damage only",
+      };
       function renderCollisions() {
         if (!map) return;
         collisionLayer.clearLayers();
         const bounds = map.getBounds();
         for (const point of state.points) {
           if (!bounds.contains([point.lat, point.lng])) continue;
+          const ksi = point.severity === "fatal" || point.severity === "serious";
           L.circleMarker([point.lat, point.lng], {
             pane: "collisions",
-            radius: point.severity === "fatal" ? 7 : 4,
+            renderer: collisionRenderer,
+            radius: point.severity === "fatal" ? 7 : ksi ? 4 : 2.5,
             stroke: false,
             fillColor: "#C1272D",
-            fillOpacity: 0.18,
+            fillOpacity: ksi ? 0.18 : 0.12,
           })
             .bindTooltip(
-              `${Number(point.year)} · ${point.severity === "fatal" ? "Fatal" : "Serious injury"}`,
+              `${Number(point.year)} · ${SEVERITY_LABELS[point.severity] || "Collision"}`,
               { direction: "top" },
             )
             .addTo(collisionLayer);
@@ -1471,10 +1506,25 @@
             .addTo(theftLayer);
         }
       }
+      function shortDate(value) {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime())
+          ? ""
+          : date.toLocaleDateString("en-CA", {
+              timeZone: "America/Toronto",
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            });
+      }
       function applyMetadata(metadata) {
         if (metadata?.years) {
           const years = metadata.years.join("–");
-          $("data-years").textContent = `Toronto · ${years}`;
+          const updated = metadata.data_updated
+            ? shortDate(metadata.data_updated)
+            : "";
+          $("data-years").textContent =
+            `Toronto · ${years}` + (updated ? ` · data updated ${updated}` : "");
           $("record-years").textContent = years;
         }
       }
@@ -1544,7 +1594,7 @@
           }
           $("score-basis").textContent = data.traffic_used
             ? "Includes live traffic."
-            : "Collisions only; turn on Live traffic to include congestion.";
+            : "Collisions and bike lanes only; turn on Live traffic to include congestion.";
           const seconds = data.safer.duration_s - data.direct.duration_s;
           const minutes = Math.round(seconds / 60);
           const time =
@@ -1553,15 +1603,7 @@
               : Math.abs(seconds) < 60
                 ? `<1 min ${seconds > 0 ? "extra" : "quicker"}`
               : `${minutes > 0 ? "+" : "−"}${Math.abs(minutes)} min`;
-          const direct = data.direct.ksi_total,
-            saferCount = data.safer.ksi_total;
-          let difference = "Same recorded collision count";
-          if (direct > 0 && saferCount !== direct)
-            difference = `${Math.round((Math.abs(direct - saferCount) / direct) * 100)}% ${saferCount < direct ? "fewer" : "more"} recorded collisions`;
-          else if (direct === 0 && saferCount > 0)
-            difference = `${saferCount} more recorded collision${saferCount === 1 ? "" : "s"}`;
-          else if (direct === 0)
-            difference = "No recorded collisions on either path";
+          const difference = perRiderDifference(data.direct, data.safer);
           $("delta").textContent = `${time} · ${difference}`;
           $("selection-note").textContent = selectionNote(
             data.selection,
@@ -1885,6 +1927,8 @@
         trafficLayer = L.layerGroup().addTo(map);
         incidentLayer = L.layerGroup().addTo(map);
         trafficRenderer = L.canvas({ pane: "traffic" });
+        // Thousands of dots: one canvas, not one SVG element each.
+        collisionRenderer = L.canvas({ pane: "collisions" });
         map.on("moveend", renderCollisions);
         map.on("moveend", renderThefts);
         $("theft-toggle").checked = true;
@@ -2017,6 +2061,9 @@
           const data = await response.json();
           state.points = data.risk_points;
           applyMetadata(data.metadata);
+          map.attributionControl.addAttribution(
+            "Collisions: City of Toronto (Open Government Licence – Toronto) and Toronto Police Service (Open Government Licence – Ontario) · Bike counts: City of Toronto Open Data",
+          );
           renderCollisions();
           if (data.metadata.bounds)
             L.rectangle(data.metadata.bounds, {
