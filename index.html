@@ -1044,8 +1044,8 @@
               <button data-level="3" aria-pressed="false">Confident</button>
             </div>
             <p class="rider-copy" id="rider-copy">
-              Leans toward bike lanes and streets with fewer recorded
-              collisions per rider. At most 10% longer than the fastest route.
+              Leans to bike lanes and fewer recorded collisions per rider. At
+              most 10% longer.
             </p>
           </section>
         </div>
@@ -1184,15 +1184,11 @@
             <span id="parking-text"></span>
           </div>
           <div class="comparison-note">
-            Counts are distinct police-reported collisions involving a cyclist
-            within 30 m of the route: every severity since 2014, and KSI
-            (killed or seriously injured) across
-            <span id="record-years">all recorded years</span>. A busy street
-            has more of them simply because more people ride it, so the score
-            compares collisions with how many people ride there: 100 minus
-            points for recorded collisions per rider and for riding without a
-            bike lane (and for congested roads when Live traffic is on).
-            Ridership is estimated on most streets. The score compares routes;
+            Counts: police-reported collisions involving a cyclist within 30 m
+            of the route since 2014 (KSI = killed or seriously injured,
+            <span id="record-years">all recorded years</span>). The score sets
+            them against estimated ridership, as busy streets have more of
+            both, and takes points off without a bike lane. It compares routes;
             it is not a prediction. <span id="score-basis"></span>
           </div>
         </div>
@@ -1284,8 +1280,8 @@
           100 * (route.lane_share.protected + route.lane_share.painted),
         );
         $(`${key}-caption`).textContent =
-          `${count.toLocaleString()} recorded cyclist collision${count === 1 ? "" : "s"} along this path` +
-          ` (${route.ksi_total.toLocaleString()} KSI) · ${lanes}% on bike lanes`;
+          `${count.toLocaleString()} recorded cyclist collision${count === 1 ? "" : "s"}` +
+          ` (${route.ksi_total.toLocaleString()} KSI) · ${lanes}% bike lane`;
       }
       // The comparison that matters to one rider: recorded collisions relative to
       // how many people ride each intersection, summed over the trip.
@@ -1295,12 +1291,17 @@
         if (!(before > 0) || Math.abs(after - before) / before < 0.005)
           return "Same recorded collisions per rider";
         const percent = Math.round((Math.abs(after - before) / before) * 100);
-        return `${percent}% ${after < before ? "fewer" : "more"} recorded collisions per rider`;
+        const text = `${percent}% ${after < before ? "fewer" : "more"} recorded collisions per rider`;
+        // Never hide an increase: busier streets can mean more collisions in total
+        // even when there are fewer for each person riding them.
+        return after < before && chosen.collisions_total > direct.collisions_total
+          ? `${text} (more in total)`
+          : text;
       }
       const STYLE_NAMES = { 1: "Beginner", 2: "Intermediate", 3: "Confident" };
       const STYLE_COPY = {
-        1: "Prefers bike lanes and streets with fewer recorded collisions per rider. At most 25% longer than the fastest route.",
-        2: "Leans toward bike lanes and streets with fewer recorded collisions per rider. At most 10% longer than the fastest route.",
+        1: "Bike lanes and fewer recorded collisions per rider. At most 25% longer than the fastest.",
+        2: "Leans to bike lanes and fewer recorded collisions per rider. At most 10% longer.",
         3: "Always the fastest route.",
       };
       // Says in plain words how the route was chosen.
@@ -1311,20 +1312,18 @@
         const extra = selection.extra_distance_m;
         const limit = selection.detour_limit_pct;
         if (selection.kept_fastest)
-          return `${name}: the alternative we found scores lower than the fastest route, so this is the fastest route.`;
+          return `${name}: the alternative scores lower, so this is the fastest route.`;
         if (selection.same_route)
           return selection.capped
-            ? `${name}: nothing better fits within ${limit}% of the fastest route's length, so this is the fastest route.`
-            : `${name}: the fastest route is already the best fit for this riding style.`;
-        const why =
-          "for more bike lane or fewer recorded collisions per rider";
-        if (extra < 1)
-          return `${name}: a different route of the same length, ${why}.`;
+            ? `${name}: nothing better within ${limit}% of the fastest route's length.`
+            : `${name}: the fastest route is already the best fit.`;
+        const why = "for bike lanes and fewer recorded collisions per rider";
+        if (extra < 1) return `${name}: same length as the fastest, ${why}.`;
         const longer =
           extra < 1000
             ? `${Math.round(extra)} m`
             : `${(extra / 1000).toFixed(1)} km`;
-        return `${name}: ${longer} longer than the fastest route, ${why}.${selection.capped ? ` Held to the ${limit}% limit.` : ""}`;
+        return `${name}: ${longer} longer than the fastest, ${why}.${selection.capped ? ` Held to the ${limit}% limit.` : ""}`;
       }
       const reducedMotion = matchMedia(
         "(prefers-reduced-motion: reduce)",
@@ -1594,7 +1593,7 @@
           }
           $("score-basis").textContent = data.traffic_used
             ? "Includes live traffic."
-            : "Collisions and bike lanes only; turn on Live traffic to include congestion.";
+            : "Turn on Live traffic to include congestion.";
           const seconds = data.safer.duration_s - data.direct.duration_s;
           const minutes = Math.round(seconds / 60);
           const time =
