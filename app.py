@@ -89,7 +89,10 @@ def create_app(router=None, cache_path=None, traffic=None, accounts=None):
             else:
                 with path.open("rb") as source:
                     bundle = pickle.load(source)
-            router = Router(bundle["graph"], [Collision(**row) for row in bundle["records"]], bundle["metadata"],
+            # The bundle also carries all-severity police records for the ridership model
+            # under evaluation (scripts/backtest.py). The live route model is still KSI-only.
+            records = [record for record in (Collision(**row) for row in bundle["records"]) if record.ksi]
+            router = Router(bundle["graph"], records, bundle["metadata"],
                             parking=load_parking(ROOT / "static/bike-parking.json"))
         except (OSError, ValueError, KeyError, pickle.UnpicklingError, EOFError):
             logging.exception("Routing cache unavailable. Run prepare_data.py, then restart Flask.")
