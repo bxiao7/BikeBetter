@@ -54,8 +54,10 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
 - **Wording (user rule for scoring-v4):** in new UI copy say "fewer recorded
   collisions" (per rider, where that is what is meant), never "safer" or "safe".
   `tests/test_page_copy.py` checks the page. Raw counts can be higher on the route
-  with fewer collisions per rider; the comparison line then adds "(more in total)". The card label "Safety score" predates
-  the rule and was left as it was; ask the user before renaming it.
+  with fewer collisions per rider; the cards show both raw counts, and the comparison
+  line stays per rider only (the user asked for no "(more in total)" suffix). The
+  card label "Safety score" predates the rule and was left as it was; ask the user
+  before renaming it.
 - The UI shows a 0-100 **score** per route (`scoring.py`): 100 minus points for the
   route's collision rate relative to ridership, for riding without a bike lane, and
   for live traffic. It is a heuristic index for comparing routes, not a prediction:

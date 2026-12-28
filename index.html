@@ -1291,12 +1291,7 @@
         if (!(before > 0) || Math.abs(after - before) / before < 0.005)
           return "Same recorded collisions per rider";
         const percent = Math.round((Math.abs(after - before) / before) * 100);
-        const text = `${percent}% ${after < before ? "fewer" : "more"} recorded collisions per rider`;
-        // Never hide an increase: busier streets can mean more collisions in total
-        // even when there are fewer for each person riding them.
-        return after < before && chosen.collisions_total > direct.collisions_total
-          ? `${text} (more in total)`
-          : text;
+        return `${percent}% ${after < before ? "fewer" : "more"} recorded collisions per rider`;
       }
       const STYLE_NAMES = { 1: "Beginner", 2: "Intermediate", 3: "Confident" };
       const STYLE_COPY = {

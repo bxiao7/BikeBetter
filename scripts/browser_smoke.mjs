@@ -108,10 +108,11 @@ try {
       (score) => Number.isInteger(score) && score >= 0 && score <= 100,
     ),
   );
-  // The comparison is per rider now, but a higher raw count must still be said out loud:
-  // "more recorded collisions per rider", or "...per rider, though more in total...".
-  if (actual.safer > actual.direct) assert(actual.delta.includes("more"));
-  assert(actual.delta.includes("per rider"));
+  // The comparison line is per rider. Raw counts can be higher on the route with fewer
+  // per rider (busier streets); they are shown on each card, checked above, and the line
+  // itself does not repeat them.
+  assert(/(fewer|more|Same) recorded collisions per rider/.test(actual.delta));
+  assert(!actual.delta.includes("in total"));
   checks.push("Two map clicks produce real route counts and honest comparison");
   assert(
     await evaluate(

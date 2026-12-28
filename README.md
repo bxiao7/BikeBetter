@@ -342,8 +342,7 @@ ridership estimate, which still reflects the street as it was counted.
 ridership: a Beginner route passes more recorded collisions than the fastest route on
 30% of trips, because it uses busier streets, while passing fewer per rider.
 The page therefore leads with the per-rider comparison (`risk.relative`, the sum of
-relative risk over the intersections entered), shows the raw counts beside it, and
-adds "(more in total)" whenever the route with fewer per rider has the higher count.
+relative risk over the intersections entered) and shows the raw counts on each card.
 
 ### Route score
 
@@ -792,7 +791,7 @@ cards and scores, riding styles, stale responses, routing failure, and mobile
 controls. It passes against the scoring-v4 page (run on December 28, 2026 with a
 headless Chrome). Three of its assertions were updated to do so: the navbar checks,
 which still expected the pre-beta Map / Rentals / sign-in bar, and the comparison
-line, which is now per rider and must still say "more" when the raw count is higher. Screenshots go
+line, which is now per rider (the raw counts are on the cards). Screenshots go
 to the ignored `artifacts/` directory.
 
 For the presentation, [labelled demo listings and missing-bike reports](docs/demo-data.md)
