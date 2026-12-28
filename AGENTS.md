@@ -65,6 +65,10 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
   and remember that a low rate is not proof of safety. Traffic joins the score only
   while the Live traffic switch is on and fresh HERE data is cached; a route request
   must never call HERE. Constants and rationale live in `scoring.py` and the README.
+- **Card order (user request):** "Your route" is the first card and the prominent one;
+  the direct route sits below it as a compact reference card (beside it, narrower, on
+  phones). Each card's ETA is still its largest text. `tests/test_page_copy.py` pins
+  the order.
 - **One fixed navbar on every page** (`static/navbar.css`): BikeBetter (Toronto) on
   the left, Map / Rentals in the centre, Sign in with Google / Sign out on the right.
   The markup is copied into `index.html` and `rentals.html`; keep the copies identical

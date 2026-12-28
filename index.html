@@ -476,6 +476,43 @@
       .route-card.your-route {
         background: #f4f7fa;
       }
+      /* The direct route is the reference, not the suggestion: a compact card under
+         "Your route". Its ETA is still the largest text on the card. */
+      .route-card.direct-route {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 14px;
+        align-items: baseline;
+        padding: 14px 22px 15px;
+      }
+      .direct-route .route-title {
+        font-size: 13px;
+      }
+      .direct-route .route-metrics {
+        margin-top: 0;
+        justify-self: end;
+      }
+      .direct-route .big-number {
+        font-size: 30px;
+        letter-spacing: -1px;
+        margin: 8px 0 2px;
+      }
+      .direct-route .eta-unit {
+        font-size: 0.5em;
+        margin-left: 4px;
+      }
+      .direct-route .score-line {
+        font-size: 13px;
+        margin-top: 0;
+        justify-self: end;
+      }
+      .direct-route .score-line strong {
+        font-size: 15px;
+      }
+      .direct-route .number-caption {
+        grid-column: 1 / -1;
+        margin-top: 2px;
+      }
       .route-title {
         display: flex;
         align-items: center;
@@ -862,7 +899,7 @@
         }
         .comparison.has-result #results {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: 1.7fr 1fr;
         }
         .route-card {
           padding: 12px 16px;
@@ -870,6 +907,25 @@
         .route-card + .route-card {
           border-top: 0;
           border-left: 1px solid var(--line);
+        }
+        .route-card.direct-route {
+          display: block;
+          padding: 12px;
+        }
+        .direct-route .route-metrics {
+          margin-top: 7px;
+          justify-self: start;
+        }
+        .direct-route .big-number {
+          font-size: 28px;
+          margin: 9px 0 5px;
+        }
+        .direct-route .score-line {
+          font-size: 11px;
+          justify-self: start;
+        }
+        .direct-route .score-line strong {
+          font-size: 13px;
         }
         .route-title {
           font-size: 12px;
@@ -1153,18 +1209,6 @@
           <div class="skeleton-block big"></div>
         </div>
         <div id="results" hidden>
-          <section class="route-card">
-            <div class="route-title">
-              <span class="line" aria-hidden="true"></span>Direct route
-            </div>
-            <div class="route-metrics" id="direct-metrics"></div>
-            <div class="big-number" id="direct-eta"></div>
-            <div class="score-line" id="direct-score-line">
-              Safety score <strong id="direct-score"></strong
-              ><span class="score-of">/100</span>
-            </div>
-            <div class="number-caption" id="direct-caption"></div>
-          </section>
           <section class="route-card your-route">
             <div class="route-title">
               <span class="line" aria-hidden="true"></span>Your route
@@ -1176,6 +1220,18 @@
               ><span class="score-of">/100</span>
             </div>
             <div class="number-caption" id="safer-caption"></div>
+          </section>
+          <section class="route-card direct-route">
+            <div class="route-title">
+              <span class="line" aria-hidden="true"></span>Direct route
+            </div>
+            <div class="route-metrics" id="direct-metrics"></div>
+            <div class="big-number" id="direct-eta"></div>
+            <div class="score-line" id="direct-score-line">
+              Safety score <strong id="direct-score"></strong
+              ><span class="score-of">/100</span>
+            </div>
+            <div class="number-caption" id="direct-caption"></div>
           </section>
           <div class="delta" id="delta"></div>
           <div class="selection-note" id="selection-note"></div>
@@ -1199,9 +1255,9 @@
       <span class="legend-item"
         ><span class="legend-stain"></span>Recorded collision</span
       ><span class="legend-item"
-        ><span class="legend-direct"></span>Direct route</span
-      ><span class="legend-item"
         ><span class="legend-safer"></span>Your route</span
+      ><span class="legend-item"
+        ><span class="legend-direct"></span>Direct route</span
       ><span class="legend-item"
         ><span class="legend-parking"></span>To bike parking</span
       ><label class="legend-item legend-toggle"
