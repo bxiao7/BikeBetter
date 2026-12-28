@@ -1,15 +1,21 @@
 {
   "data": {
-    "built_at": "2026-09-19T15:24:50.900524+00:00",
+    "built_at": "2026-12-28T21:00:07.948311+00:00",
     "city": "toronto",
     "graph_nodes": 12294,
     "graph_edges": 29231,
     "collision_records": 442,
     "matched_collision_records": 370,
+    "all_severity_records": 6753,
     "years": [
       2006,
       2026
     ],
+    "all_severity_years": [
+      2014,
+      2026
+    ],
+    "latest_collision_date": "2026-09-30",
     "bounds": [
       [
         43.6274748,
@@ -27,18 +33,61 @@
       "invalid_cyclist_records": 0
     },
     "infrastructure_edges": {
-      "1.0": 26540,
-      "0.55": 2090,
-      "0.8": 601
+      "1.0": 25826,
+      "0.55": 2743,
+      "0.8": 662
+    },
+    "ridership": {
+      "segments_by_source": {
+        "measured": 3531,
+        "class": 5573,
+        "same_street": 2971
+      },
+      "count_years": [
+        2010,
+        2026
+      ]
     },
     "sources": {
       "ksi": {
-        "catalogue": "https://open.toronto.ca/dataset/motor-vehicle-collisions-involving-killed-or-seriously-injured-persons/",
-        "sha256": "d319d43f2eb333cc0638473bb4c496b6e15f8fdc878318dcd779d7201a76b3bc"
+        "sha256": "d319d43f2eb333cc0638473bb4c496b6e15f8fdc878318dcd779d7201a76b3bc",
+        "catalogue": "https://open.toronto.ca/dataset/motor-vehicle-collisions-involving-killed-or-seriously-injured-persons/"
       },
       "cycling": {
-        "catalogue": "https://open.toronto.ca/dataset/cycling-network/",
-        "sha256": "c5d53a5fd367d39da5cdd58f97b8f95d4d94fcbc760ab15d55620c34dfc6fec1"
+        "sha256": "c5d53a5fd367d39da5cdd58f97b8f95d4d94fcbc760ab15d55620c34dfc6fec1",
+        "catalogue": "https://open.toronto.ca/dataset/cycling-network/"
+      },
+      "tps-cyclist": {
+        "sha256": "e5cd245b739973abf03949bb97f3ac2fc6cf585b3bf85194bf8ee41883929eef",
+        "retrieved_at": "2026-12-28T20:46:34.791422+00:00",
+        "licence": "Open Government Licence - Ontario",
+        "url": "https://services.arcgis.com/S9th0jAJ7bqgIRjw/ArcGIS/rest/services/Traffic_Collisions_Open_Data/FeatureServer/0",
+        "catalogue": "https://services.arcgis.com/S9th0jAJ7bqgIRjw/ArcGIS/rest/services/Traffic_Collisions_Open_Data/FeatureServer/0"
+      },
+      "tmc": {
+        "sha256": "47f5ec7ed3de87a174d538da09aa8f2d8353a661641f0239ff8a4c0885208761",
+        "catalogue": "https://open.toronto.ca/dataset/traffic-volumes-at-intersections-for-all-modes/",
+        "retrieved_at": "2026-12-28T20:46:25.736058+00:00",
+        "licence": "open-government-licence-toronto",
+        "last_refreshed": "2026-12-27 22:45:46.781982"
+      },
+      "counters-locations": {
+        "sha256": "2a156a0a6d4d7bf58cea0d9626b885ecd4a94bf3671d94a0eb639ceaf90a6929",
+        "catalogue": "https://open.toronto.ca/dataset/permanent-bicycle-counters/",
+        "retrieved_at": "2026-12-28T20:46:26.248500+00:00",
+        "last_refreshed": "2026-12-11 23:34:55.057557"
+      },
+      "counters-daily": {
+        "sha256": "3a584ef1720e017da6d7836b9375f776a3e3d1a6a5b753aeefe1b7099627d95e",
+        "catalogue": "https://open.toronto.ca/dataset/permanent-bicycle-counters/",
+        "retrieved_at": "2026-12-28T20:46:27.350227+00:00",
+        "last_refreshed": "2026-12-11 23:34:55.057557"
+      },
+      "counters-15min": {
+        "sha256": "85b5ae187ffc408a217c9df7e582fa9f3223a0eadc015384c2bc485262251f8f",
+        "catalogue": "https://open.toronto.ca/dataset/permanent-bicycle-counters/",
+        "retrieved_at": "2026-12-28T20:46:30.170342+00:00",
+        "last_refreshed": "2026-12-11 23:34:55.057557"
       }
     }
   },
@@ -51,7 +100,16 @@
     5000.0
   ],
   "bootstrap_samples": 2000,
-  "note": "Current collisions-only model. crashes/km rewards empty streets; the primary ridership-adjusted metric arrives in Phase 2.",
+  "primary_metric": "adjusted_all",
+  "units": {
+    "adjusted_all": "held-out collisions per million estimated bike-km",
+    "adjusted_ksi": "held-out KSI collisions per million estimated bike-km",
+    "rider_weighted_all": "held-out collisions per million intersection crossings, per route km",
+    "per_km_all": "held-out collisions per route km",
+    "per_km_ksi": "held-out KSI collisions per route km",
+    "lane_share": "share of route length on a mapped lane or trail (today's map)"
+  },
+  "note": "See the module docstring for definitions, caveats, and known leakage.",
   "cutoffs": [
     {
       "cutoff": 2014,
@@ -63,135 +121,653 @@
         2015,
         2026
       ],
-      "train_crashes": 231,
-      "test_crashes": 211,
-      "pairsets": {
-        "random": {
-          "requested_pairs": 300,
-          "routable_pairs": 299,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 1.031,
-              "held_out_crashes_per_km_ci95": [
-                0.957,
-                1.114
-              ],
-              "in_sample_crashes_per_km": 1.089,
-              "lane_share": 0.244,
-              "lane_share_ci95": [
-                0.217,
-                0.274
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+      "held_out_window_years": 11.75,
+      "train_ksi_crashes": 231,
+      "test_ksi_crashes": 211,
+      "test_all_severity_crashes": 5966,
+      "models": {
+        "current": {
+          "random": {
+            "requested_pairs": 300,
+            "routable_pairs": 299,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 9.972,
+                  "ci95": [
+                    9.5555,
+                    10.4
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2876,
+                  "ci95": [
+                    0.2673,
+                    0.3078
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.0617,
+                  "ci95": [
+                    6.419,
+                    7.7948
+                  ]
+                },
+                "per_km_all": {
+                  "value": 35.7661,
+                  "ci95": [
+                    33.5776,
+                    37.9696
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 1.0313,
+                  "ci95": [
+                    0.95,
+                    1.1124
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.0888,
+                  "ci95": [
+                    1.0123,
+                    1.1637
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2884,
+                  "ci95": [
+                    0.2619,
+                    0.3164
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 9.975,
+                  "ci95": [
+                    9.5659,
+                    10.3964
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2939,
+                  "ci95": [
+                    0.2757,
+                    0.3136
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.3259,
+                  "ci95": [
+                    5.798,
+                    6.9566
+                  ]
+                },
+                "per_km_all": {
+                  "value": 30.4653,
+                  "ci95": [
+                    28.6307,
+                    32.3544
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.8976,
+                  "ci95": [
+                    0.8317,
+                    0.9632
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5491,
+                  "ci95": [
+                    0.5217,
+                    0.5771
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.258,
+                  "ci95": [
+                    0.2357,
+                    0.2832
+                  ]
+                },
+                "extra_distance_pct_median": 0.0289,
+                "extra_distance_pct_mean": 2.8209,
+                "extra_distance_pct_p90": 9.0947,
+                "extra_distance_pct_max": 77.929
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 9.9467,
+                  "ci95": [
+                    9.5423,
+                    10.3675
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.287,
+                  "ci95": [
+                    0.267,
+                    0.3075
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.0469,
+                  "ci95": [
+                    6.4079,
+                    7.7903
+                  ]
+                },
+                "per_km_all": {
+                  "value": 35.5134,
+                  "ci95": [
+                    33.3605,
+                    37.6532
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 1.0249,
+                  "ci95": [
+                    0.946,
+                    1.1054
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.0679,
+                  "ci95": [
+                    0.9957,
+                    1.1375
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2879,
+                  "ci95": [
+                    0.261,
+                    0.3158
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0707,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 13.7998
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 0.898,
-              "held_out_crashes_per_km_ci95": [
-                0.834,
-                0.965
-              ],
-              "in_sample_crashes_per_km": 0.549,
-              "lane_share": 0.2098,
-              "lane_share_ci95": [
-                0.187,
-                0.235
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 2.8,
-              "extra_distance_pct_max": 77.9,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 1.025,
-              "held_out_crashes_per_km_ci95": [
-                0.952,
-                1.105
-              ],
-              "in_sample_crashes_per_km": 1.068,
-              "lane_share": 0.2433,
-              "lane_share_ci95": [
-                0.215,
-                0.273
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.1,
-              "extra_distance_pct_max": 13.8,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": 0.003,
+                  "difference_ci95": [
+                    -0.2939,
+                    0.3167
+                  ],
+                  "ratio": 1.0003,
+                  "ratio_ci95": [
+                    0.9708,
+                    1.0321
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0063,
+                  "difference_ci95": [
+                    -0.0102,
+                    0.0222
+                  ],
+                  "ratio": 1.0221,
+                  "ratio_ci95": [
+                    0.9658,
+                    1.0805
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.7358,
+                  "difference_ci95": [
+                    -1.1663,
+                    -0.3844
+                  ],
+                  "ratio": 0.8958,
+                  "ratio_ci95": [
+                    0.8412,
+                    0.9434
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -5.3008,
+                  "difference_ci95": [
+                    -6.5683,
+                    -4.0178
+                  ],
+                  "ratio": 0.8518,
+                  "ratio_ci95": [
+                    0.821,
+                    0.884
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.1337,
+                  "difference_ci95": [
+                    -0.1855,
+                    -0.08
+                  ],
+                  "ratio": 0.8703,
+                  "ratio_ci95": [
+                    0.8261,
+                    0.9189
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0304,
+                  "difference_ci95": [
+                    -0.0495,
+                    -0.0128
+                  ],
+                  "ratio": 0.8945,
+                  "ratio_ci95": [
+                    0.8353,
+                    0.9549
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": -0.0253,
+                  "difference_ci95": [
+                    -0.1108,
+                    0.0525
+                  ],
+                  "ratio": 0.9975,
+                  "ratio_ci95": [
+                    0.989,
+                    1.0052
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": -0.0005,
+                  "difference_ci95": [
+                    -0.0027,
+                    0.0013
+                  ],
+                  "ratio": 0.9983,
+                  "ratio_ci95": [
+                    0.9906,
+                    1.0045
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.0148,
+                  "difference_ci95": [
+                    -0.0442,
+                    0.0058
+                  ],
+                  "ratio": 0.9979,
+                  "ratio_ci95": [
+                    0.9938,
+                    1.0009
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -0.2527,
+                  "difference_ci95": [
+                    -0.5474,
+                    -0.0442
+                  ],
+                  "ratio": 0.9929,
+                  "ratio_ci95": [
+                    0.9848,
+                    0.9988
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0065,
+                  "difference_ci95": [
+                    -0.0154,
+                    0.0
+                  ],
+                  "ratio": 0.9937,
+                  "ratio_ci95": [
+                    0.9854,
+                    1.0
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0005,
+                  "difference_ci95": [
+                    -0.0036,
+                    0.0016
+                  ],
+                  "ratio": 0.9982,
+                  "ratio_ci95": [
+                    0.9875,
+                    1.0055
+                  ]
+                }
+              }
             }
           },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.134,
-            "ci95": [
-              -0.187,
-              -0.08
-            ]
-          }
-        },
-        "landmarks": {
-          "requested_pairs": 132,
-          "routable_pairs": 132,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 1.257,
-              "held_out_crashes_per_km_ci95": [
-                1.123,
-                1.388
-              ],
-              "in_sample_crashes_per_km": 1.302,
-              "lane_share": 0.2957,
-              "lane_share_ci95": [
-                0.254,
-                0.34
-              ],
-              "extra_distance_pct_median": -0.0,
-              "extra_distance_pct_mean": -0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+          "landmarks": {
+            "requested_pairs": 132,
+            "routable_pairs": 132,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 11.414,
+                  "ci95": [
+                    10.6885,
+                    12.1849
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.263,
+                  "ci95": [
+                    0.2382,
+                    0.2884
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.7059,
+                  "ci95": [
+                    7.1509,
+                    8.2385
+                  ]
+                },
+                "per_km_all": {
+                  "value": 54.5487,
+                  "ci95": [
+                    50.8461,
+                    58.1322
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 1.2568,
+                  "ci95": [
+                    1.1286,
+                    1.388
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.3018,
+                  "ci95": [
+                    1.1637,
+                    1.4426
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.3192,
+                  "ci95": [
+                    0.2785,
+                    0.36
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 11.1705,
+                  "ci95": [
+                    10.4973,
+                    11.8803
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2712,
+                  "ci95": [
+                    0.2473,
+                    0.2978
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.8392,
+                  "ci95": [
+                    6.3951,
+                    7.2939
+                  ]
+                },
+                "per_km_all": {
+                  "value": 47.9592,
+                  "ci95": [
+                    44.8691,
+                    51.0781
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 1.1642,
+                  "ci95": [
+                    1.0362,
+                    1.2853
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5059,
+                  "ci95": [
+                    0.4505,
+                    0.5592
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2804,
+                  "ci95": [
+                    0.243,
+                    0.3175
+                  ]
+                },
+                "extra_distance_pct_median": 0.3444,
+                "extra_distance_pct_mean": 16.3875,
+                "extra_distance_pct_p90": 21.2409,
+                "extra_distance_pct_max": 324.0516
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 11.3123,
+                  "ci95": [
+                    10.6046,
+                    12.057
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2621,
+                  "ci95": [
+                    0.2375,
+                    0.2873
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.6199,
+                  "ci95": [
+                    7.0887,
+                    8.1443
+                  ]
+                },
+                "per_km_all": {
+                  "value": 53.7896,
+                  "ci95": [
+                    50.1852,
+                    57.3735
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 1.2463,
+                  "ci95": [
+                    1.1181,
+                    1.373
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.2019,
+                  "ci95": [
+                    1.0777,
+                    1.3349
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.312,
+                  "ci95": [
+                    0.2732,
+                    0.3515
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 4.159,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 244.4946
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 1.164,
-              "held_out_crashes_per_km_ci95": [
-                1.038,
-                1.288
-              ],
-              "in_sample_crashes_per_km": 0.506,
-              "lane_share": 0.247,
-              "lane_share_ci95": [
-                0.211,
-                0.285
-              ],
-              "extra_distance_pct_median": 0.3,
-              "extra_distance_pct_mean": 16.4,
-              "extra_distance_pct_max": 324.1,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 1.246,
-              "held_out_crashes_per_km_ci95": [
-                1.112,
-                1.381
-              ],
-              "in_sample_crashes_per_km": 1.202,
-              "lane_share": 0.2863,
-              "lane_share_ci95": [
-                0.246,
-                0.33
-              ],
-              "extra_distance_pct_median": -0.0,
-              "extra_distance_pct_mean": 4.2,
-              "extra_distance_pct_max": 244.5,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": -0.2435,
+                  "difference_ci95": [
+                    -0.9266,
+                    0.3862
+                  ],
+                  "ratio": 0.9787,
+                  "ratio_ci95": [
+                    0.9221,
+                    1.0348
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0082,
+                  "difference_ci95": [
+                    -0.0164,
+                    0.0332
+                  ],
+                  "ratio": 1.0311,
+                  "ratio_ci95": [
+                    0.9417,
+                    1.1342
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.8667,
+                  "difference_ci95": [
+                    -1.2843,
+                    -0.4915
+                  ],
+                  "ratio": 0.8875,
+                  "ratio_ci95": [
+                    0.8399,
+                    0.9335
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -6.5895,
+                  "difference_ci95": [
+                    -8.9646,
+                    -4.2774
+                  ],
+                  "ratio": 0.8792,
+                  "ratio_ci95": [
+                    0.8403,
+                    0.9189
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0926,
+                  "difference_ci95": [
+                    -0.1937,
+                    0.0136
+                  ],
+                  "ratio": 0.9263,
+                  "ratio_ci95": [
+                    0.8484,
+                    1.012
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0388,
+                  "difference_ci95": [
+                    -0.0651,
+                    -0.0102
+                  ],
+                  "ratio": 0.8784,
+                  "ratio_ci95": [
+                    0.8029,
+                    0.9654
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": -0.1017,
+                  "difference_ci95": [
+                    -0.2228,
+                    -0.0009
+                  ],
+                  "ratio": 0.9911,
+                  "ratio_ci95": [
+                    0.981,
+                    0.9999
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": -0.0009,
+                  "difference_ci95": [
+                    -0.0051,
+                    0.0029
+                  ],
+                  "ratio": 0.9967,
+                  "ratio_ci95": [
+                    0.9809,
+                    1.0113
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.0861,
+                  "difference_ci95": [
+                    -0.1683,
+                    -0.0095
+                  ],
+                  "ratio": 0.9888,
+                  "ratio_ci95": [
+                    0.9784,
+                    0.9988
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -0.7591,
+                  "difference_ci95": [
+                    -1.3214,
+                    -0.2491
+                  ],
+                  "ratio": 0.9861,
+                  "ratio_ci95": [
+                    0.9757,
+                    0.9953
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0104,
+                  "difference_ci95": [
+                    -0.0351,
+                    0.0133
+                  ],
+                  "ratio": 0.9917,
+                  "ratio_ci95": [
+                    0.9721,
+                    1.0112
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0071,
+                  "difference_ci95": [
+                    -0.0157,
+                    0.0
+                  ],
+                  "ratio": 0.9777,
+                  "ratio_ci95": [
+                    0.9518,
+                    1.0002
+                  ]
+                }
+              }
             }
-          },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.093,
-            "ci95": [
-              -0.191,
-              0.018
-            ]
           }
         }
       }
@@ -206,135 +782,653 @@
         2017,
         2026
       ],
-      "train_crashes": 280,
-      "test_crashes": 162,
-      "pairsets": {
-        "random": {
-          "requested_pairs": 300,
-          "routable_pairs": 299,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 0.779,
-              "held_out_crashes_per_km_ci95": [
-                0.71,
-                0.847
-              ],
-              "in_sample_crashes_per_km": 1.341,
-              "lane_share": 0.244,
-              "lane_share_ci95": [
-                0.217,
-                0.274
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+      "held_out_window_years": 9.75,
+      "train_ksi_crashes": 280,
+      "test_ksi_crashes": 162,
+      "test_all_severity_crashes": 4814,
+      "models": {
+        "current": {
+          "random": {
+            "requested_pairs": 300,
+            "routable_pairs": 299,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 9.6698,
+                  "ci95": [
+                    9.267,
+                    10.0867
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2619,
+                  "ci95": [
+                    0.2416,
+                    0.2831
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.8464,
+                  "ci95": [
+                    6.255,
+                    7.5105
+                  ]
+                },
+                "per_km_all": {
+                  "value": 28.774,
+                  "ci95": [
+                    26.9722,
+                    30.5609
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.7793,
+                  "ci95": [
+                    0.711,
+                    0.849
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.3408,
+                  "ci95": [
+                    1.2561,
+                    1.4284
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2884,
+                  "ci95": [
+                    0.2619,
+                    0.3164
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 9.9317,
+                  "ci95": [
+                    9.4937,
+                    10.3706
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2792,
+                  "ci95": [
+                    0.2581,
+                    0.3013
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.0122,
+                  "ci95": [
+                    5.5302,
+                    6.5669
+                  ]
+                },
+                "per_km_all": {
+                  "value": 23.6123,
+                  "ci95": [
+                    22.1862,
+                    25.0869
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.6638,
+                  "ci95": [
+                    0.6057,
+                    0.7229
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5524,
+                  "ci95": [
+                    0.5221,
+                    0.5833
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2376,
+                  "ci95": [
+                    0.2177,
+                    0.2602
+                  ]
+                },
+                "extra_distance_pct_median": 0.612,
+                "extra_distance_pct_mean": 4.1991,
+                "extra_distance_pct_p90": 13.2735,
+                "extra_distance_pct_max": 86.4953
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 9.6789,
+                  "ci95": [
+                    9.2543,
+                    10.0993
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2632,
+                  "ci95": [
+                    0.2425,
+                    0.2849
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.8264,
+                  "ci95": [
+                    6.2311,
+                    7.4942
+                  ]
+                },
+                "per_km_all": {
+                  "value": 28.3762,
+                  "ci95": [
+                    26.6198,
+                    30.0977
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.7716,
+                  "ci95": [
+                    0.7038,
+                    0.8401
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.2831,
+                  "ci95": [
+                    1.2095,
+                    1.3574
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2867,
+                  "ci95": [
+                    0.2602,
+                    0.3145
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.2961,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 32.0677
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 0.664,
-              "held_out_crashes_per_km_ci95": [
-                0.606,
-                0.722
-              ],
-              "in_sample_crashes_per_km": 0.552,
-              "lane_share": 0.1869,
-              "lane_share_ci95": [
-                0.167,
-                0.209
-              ],
-              "extra_distance_pct_median": 0.6,
-              "extra_distance_pct_mean": 4.2,
-              "extra_distance_pct_max": 86.5,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 0.772,
-              "held_out_crashes_per_km_ci95": [
-                0.704,
-                0.838
-              ],
-              "in_sample_crashes_per_km": 1.283,
-              "lane_share": 0.2422,
-              "lane_share_ci95": [
-                0.214,
-                0.272
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.3,
-              "extra_distance_pct_max": 32.1,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": 0.2619,
+                  "difference_ci95": [
+                    -0.0446,
+                    0.5598
+                  ],
+                  "ratio": 1.0271,
+                  "ratio_ci95": [
+                    0.9955,
+                    1.059
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0173,
+                  "difference_ci95": [
+                    -0.0003,
+                    0.0359
+                  ],
+                  "ratio": 1.0661,
+                  "ratio_ci95": [
+                    0.999,
+                    1.1409
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.8342,
+                  "difference_ci95": [
+                    -1.2013,
+                    -0.4855
+                  ],
+                  "ratio": 0.8782,
+                  "ratio_ci95": [
+                    0.8297,
+                    0.9266
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -5.1617,
+                  "difference_ci95": [
+                    -6.2255,
+                    -4.1154
+                  ],
+                  "ratio": 0.8206,
+                  "ratio_ci95": [
+                    0.7898,
+                    0.8517
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.1155,
+                  "difference_ci95": [
+                    -0.1611,
+                    -0.0657
+                  ],
+                  "ratio": 0.8518,
+                  "ratio_ci95": [
+                    0.7997,
+                    0.9118
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0508,
+                  "difference_ci95": [
+                    -0.0715,
+                    -0.0303
+                  ],
+                  "ratio": 0.8237,
+                  "ratio_ci95": [
+                    0.7642,
+                    0.8894
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": 0.009,
+                  "difference_ci95": [
+                    -0.0974,
+                    0.1327
+                  ],
+                  "ratio": 1.0009,
+                  "ratio_ci95": [
+                    0.9899,
+                    1.0136
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0013,
+                  "difference_ci95": [
+                    -0.0014,
+                    0.0044
+                  ],
+                  "ratio": 1.0049,
+                  "ratio_ci95": [
+                    0.9947,
+                    1.0168
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.02,
+                  "difference_ci95": [
+                    -0.057,
+                    0.0151
+                  ],
+                  "ratio": 0.9971,
+                  "ratio_ci95": [
+                    0.9917,
+                    1.0022
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -0.3977,
+                  "difference_ci95": [
+                    -0.7036,
+                    -0.1508
+                  ],
+                  "ratio": 0.9862,
+                  "ratio_ci95": [
+                    0.9758,
+                    0.9948
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0077,
+                  "difference_ci95": [
+                    -0.0162,
+                    -0.0018
+                  ],
+                  "ratio": 0.9901,
+                  "ratio_ci95": [
+                    0.9793,
+                    0.9977
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0017,
+                  "difference_ci95": [
+                    -0.0057,
+                    0.001
+                  ],
+                  "ratio": 0.994,
+                  "ratio_ci95": [
+                    0.9805,
+                    1.0035
+                  ]
+                }
+              }
             }
           },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.116,
-            "ci95": [
-              -0.161,
-              -0.068
-            ]
-          }
-        },
-        "landmarks": {
-          "requested_pairs": 132,
-          "routable_pairs": 132,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 0.981,
-              "held_out_crashes_per_km_ci95": [
-                0.876,
-                1.089
-              ],
-              "in_sample_crashes_per_km": 1.577,
-              "lane_share": 0.2957,
-              "lane_share_ci95": [
-                0.254,
-                0.34
-              ],
-              "extra_distance_pct_median": -0.0,
-              "extra_distance_pct_mean": -0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+          "landmarks": {
+            "requested_pairs": 132,
+            "routable_pairs": 132,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 11.2169,
+                  "ci95": [
+                    10.4679,
+                    12.0171
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2475,
+                  "ci95": [
+                    0.2225,
+                    0.2738
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.6362,
+                  "ci95": [
+                    7.0616,
+                    8.1907
+                  ]
+                },
+                "per_km_all": {
+                  "value": 44.4746,
+                  "ci95": [
+                    41.3961,
+                    47.5077
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.9814,
+                  "ci95": [
+                    0.8721,
+                    1.0909
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.5772,
+                  "ci95": [
+                    1.4319,
+                    1.7234
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.3192,
+                  "ci95": [
+                    0.2785,
+                    0.36
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 11.0186,
+                  "ci95": [
+                    10.2389,
+                    11.8187
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2685,
+                  "ci95": [
+                    0.2368,
+                    0.3032
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.3147,
+                  "ci95": [
+                    5.9025,
+                    6.7138
+                  ]
+                },
+                "per_km_all": {
+                  "value": 34.917,
+                  "ci95": [
+                    32.5353,
+                    37.1444
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.8507,
+                  "ci95": [
+                    0.7469,
+                    0.9605
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5241,
+                  "ci95": [
+                    0.4718,
+                    0.5732
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2432,
+                  "ci95": [
+                    0.2151,
+                    0.2715
+                  ]
+                },
+                "extra_distance_pct_median": 2.3492,
+                "extra_distance_pct_mean": 18.4724,
+                "extra_distance_pct_p90": 31.1631,
+                "extra_distance_pct_max": 324.0516
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 11.0496,
+                  "ci95": [
+                    10.3316,
+                    11.8242
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2498,
+                  "ci95": [
+                    0.225,
+                    0.2759
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.505,
+                  "ci95": [
+                    6.9613,
+                    8.047
+                  ]
+                },
+                "per_km_all": {
+                  "value": 43.4097,
+                  "ci95": [
+                    40.4334,
+                    46.5096
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.9812,
+                  "ci95": [
+                    0.8713,
+                    1.0868
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.4274,
+                  "ci95": [
+                    1.2942,
+                    1.5611
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.3049,
+                  "ci95": [
+                    0.2664,
+                    0.3453
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 4.3293,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 251.8778
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 0.851,
-              "held_out_crashes_per_km_ci95": [
-                0.748,
-                0.953
-              ],
-              "in_sample_crashes_per_km": 0.524,
-              "lane_share": 0.2134,
-              "lane_share_ci95": [
-                0.185,
-                0.242
-              ],
-              "extra_distance_pct_median": 2.4,
-              "extra_distance_pct_mean": 18.5,
-              "extra_distance_pct_max": 324.1,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 0.981,
-              "held_out_crashes_per_km_ci95": [
-                0.877,
-                1.09
-              ],
-              "in_sample_crashes_per_km": 1.427,
-              "lane_share": 0.2806,
-              "lane_share_ci95": [
-                0.24,
-                0.324
-              ],
-              "extra_distance_pct_median": -0.0,
-              "extra_distance_pct_mean": 4.3,
-              "extra_distance_pct_max": 251.9,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": -0.1983,
+                  "difference_ci95": [
+                    -0.9626,
+                    0.5284
+                  ],
+                  "ratio": 0.9823,
+                  "ratio_ci95": [
+                    0.917,
+                    1.0479
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.021,
+                  "difference_ci95": [
+                    -0.0124,
+                    0.0563
+                  ],
+                  "ratio": 1.0847,
+                  "ratio_ci95": [
+                    0.9523,
+                    1.2387
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -1.3215,
+                  "difference_ci95": [
+                    -1.8576,
+                    -0.8211
+                  ],
+                  "ratio": 0.8269,
+                  "ratio_ci95": [
+                    0.7684,
+                    0.8871
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -9.5576,
+                  "difference_ci95": [
+                    -12.0941,
+                    -7.0107
+                  ],
+                  "ratio": 0.7851,
+                  "ratio_ci95": [
+                    0.7359,
+                    0.8337
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.1306,
+                  "difference_ci95": [
+                    -0.245,
+                    -0.0073
+                  ],
+                  "ratio": 0.8669,
+                  "ratio_ci95": [
+                    0.7624,
+                    0.9925
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.076,
+                  "difference_ci95": [
+                    -0.1086,
+                    -0.0444
+                  ],
+                  "ratio": 0.7619,
+                  "ratio_ci95": [
+                    0.6862,
+                    0.8465
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": -0.1673,
+                  "difference_ci95": [
+                    -0.3469,
+                    -0.012
+                  ],
+                  "ratio": 0.9851,
+                  "ratio_ci95": [
+                    0.9698,
+                    0.9989
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0022,
+                  "difference_ci95": [
+                    -0.0043,
+                    0.0085
+                  ],
+                  "ratio": 1.0091,
+                  "ratio_ci95": [
+                    0.983,
+                    1.0341
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.1313,
+                  "difference_ci95": [
+                    -0.2402,
+                    -0.0208
+                  ],
+                  "ratio": 0.9828,
+                  "ratio_ci95": [
+                    0.9688,
+                    0.9972
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -1.0649,
+                  "difference_ci95": [
+                    -1.7745,
+                    -0.4053
+                  ],
+                  "ratio": 0.9761,
+                  "ratio_ci95": [
+                    0.9605,
+                    0.9909
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0002,
+                  "difference_ci95": [
+                    -0.0325,
+                    0.0294
+                  ],
+                  "ratio": 0.9998,
+                  "ratio_ci95": [
+                    0.9681,
+                    1.0304
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0142,
+                  "difference_ci95": [
+                    -0.0245,
+                    -0.0051
+                  ],
+                  "ratio": 0.9554,
+                  "ratio_ci95": [
+                    0.9244,
+                    0.9841
+                  ]
+                }
+              }
             }
-          },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.131,
-            "ci95": [
-              -0.244,
-              -0.008
-            ]
           }
         }
       }
@@ -349,135 +1443,653 @@
         2019,
         2026
       ],
-      "train_crashes": 319,
-      "test_crashes": 123,
-      "pairsets": {
-        "random": {
-          "requested_pairs": 300,
-          "routable_pairs": 299,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 0.603,
-              "held_out_crashes_per_km_ci95": [
-                0.546,
-                0.662
-              ],
-              "in_sample_crashes_per_km": 1.517,
-              "lane_share": 0.244,
-              "lane_share_ci95": [
-                0.217,
-                0.274
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+      "held_out_window_years": 7.75,
+      "train_ksi_crashes": 319,
+      "test_ksi_crashes": 123,
+      "test_all_severity_crashes": 3925,
+      "models": {
+        "current": {
+          "random": {
+            "requested_pairs": 300,
+            "routable_pairs": 299,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 9.9572,
+                  "ci95": [
+                    9.5269,
+                    10.3813
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2549,
+                  "ci95": [
+                    0.2319,
+                    0.2796
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.8631,
+                  "ci95": [
+                    6.3415,
+                    7.4569
+                  ]
+                },
+                "per_km_all": {
+                  "value": 23.5534,
+                  "ci95": [
+                    22.0666,
+                    25.0178
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.603,
+                  "ci95": [
+                    0.5451,
+                    0.663
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.5171,
+                  "ci95": [
+                    1.4216,
+                    1.6142
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2884,
+                  "ci95": [
+                    0.2619,
+                    0.3164
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 10.1594,
+                  "ci95": [
+                    9.7505,
+                    10.5759
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2782,
+                  "ci95": [
+                    0.2559,
+                    0.3012
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.0086,
+                  "ci95": [
+                    5.5394,
+                    6.5425
+                  ]
+                },
+                "per_km_all": {
+                  "value": 18.139,
+                  "ci95": [
+                    17.0522,
+                    19.2773
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.4967,
+                  "ci95": [
+                    0.4505,
+                    0.543
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5607,
+                  "ci95": [
+                    0.5313,
+                    0.5897
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2371,
+                  "ci95": [
+                    0.2177,
+                    0.2576
+                  ]
+                },
+                "extra_distance_pct_median": 1.3361,
+                "extra_distance_pct_mean": 5.1644,
+                "extra_distance_pct_p90": 14.7196,
+                "extra_distance_pct_max": 87.5267
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 9.8777,
+                  "ci95": [
+                    9.4434,
+                    10.3357
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2553,
+                  "ci95": [
+                    0.232,
+                    0.2809
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.7457,
+                  "ci95": [
+                    6.2227,
+                    7.3307
+                  ]
+                },
+                "per_km_all": {
+                  "value": 22.9819,
+                  "ci95": [
+                    21.5578,
+                    24.3602
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.5939,
+                  "ci95": [
+                    0.5366,
+                    0.651
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.4089,
+                  "ci95": [
+                    1.3306,
+                    1.4869
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.286,
+                  "ci95": [
+                    0.2586,
+                    0.3135
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.3816,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 41.0807
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 0.497,
-              "held_out_crashes_per_km_ci95": [
-                0.452,
-                0.547
-              ],
-              "in_sample_crashes_per_km": 0.561,
-              "lane_share": 0.1789,
-              "lane_share_ci95": [
-                0.16,
-                0.198
-              ],
-              "extra_distance_pct_median": 1.3,
-              "extra_distance_pct_mean": 5.2,
-              "extra_distance_pct_max": 87.5,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 0.594,
-              "held_out_crashes_per_km_ci95": [
-                0.537,
-                0.651
-              ],
-              "in_sample_crashes_per_km": 1.409,
-              "lane_share": 0.2418,
-              "lane_share_ci95": [
-                0.214,
-                0.271
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 0.4,
-              "extra_distance_pct_max": 41.1,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": 0.2022,
+                  "difference_ci95": [
+                    -0.1447,
+                    0.5613
+                  ],
+                  "ratio": 1.0203,
+                  "ratio_ci95": [
+                    0.9855,
+                    1.0572
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0233,
+                  "difference_ci95": [
+                    0.0011,
+                    0.0463
+                  ],
+                  "ratio": 1.0914,
+                  "ratio_ci95": [
+                    1.004,
+                    1.1912
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.8544,
+                  "difference_ci95": [
+                    -1.1567,
+                    -0.5429
+                  ],
+                  "ratio": 0.8755,
+                  "ratio_ci95": [
+                    0.8341,
+                    0.9198
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -5.4144,
+                  "difference_ci95": [
+                    -6.4893,
+                    -4.4239
+                  ],
+                  "ratio": 0.7701,
+                  "ratio_ci95": [
+                    0.7345,
+                    0.8044
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.1063,
+                  "difference_ci95": [
+                    -0.1543,
+                    -0.056
+                  ],
+                  "ratio": 0.8237,
+                  "ratio_ci95": [
+                    0.7574,
+                    0.9012
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0514,
+                  "difference_ci95": [
+                    -0.0749,
+                    -0.0291
+                  ],
+                  "ratio": 0.8219,
+                  "ratio_ci95": [
+                    0.7548,
+                    0.8928
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": -0.0795,
+                  "difference_ci95": [
+                    -0.1697,
+                    -0.0078
+                  ],
+                  "ratio": 0.992,
+                  "ratio_ci95": [
+                    0.9829,
+                    0.9992
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0003,
+                  "difference_ci95": [
+                    -0.0042,
+                    0.0038
+                  ],
+                  "ratio": 1.0014,
+                  "ratio_ci95": [
+                    0.984,
+                    1.0152
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.1174,
+                  "difference_ci95": [
+                    -0.2131,
+                    -0.0492
+                  ],
+                  "ratio": 0.9829,
+                  "ratio_ci95": [
+                    0.969,
+                    0.9928
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -0.5716,
+                  "difference_ci95": [
+                    -0.924,
+                    -0.2849
+                  ],
+                  "ratio": 0.9757,
+                  "ratio_ci95": [
+                    0.9615,
+                    0.9877
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0091,
+                  "difference_ci95": [
+                    -0.0213,
+                    0.0
+                  ],
+                  "ratio": 0.9849,
+                  "ratio_ci95": [
+                    0.9647,
+                    1.0
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0024,
+                  "difference_ci95": [
+                    -0.006,
+                    0.0004
+                  ],
+                  "ratio": 0.9915,
+                  "ratio_ci95": [
+                    0.9797,
+                    1.0014
+                  ]
+                }
+              }
             }
           },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.106,
-            "ci95": [
-              -0.154,
-              -0.055
-            ]
-          }
-        },
-        "landmarks": {
-          "requested_pairs": 132,
-          "routable_pairs": 132,
-          "routes": {
-            "fastest": {
-              "held_out_crashes_per_km": 0.616,
-              "held_out_crashes_per_km_ci95": [
-                0.521,
-                0.722
-              ],
-              "in_sample_crashes_per_km": 1.943,
-              "lane_share": 0.2957,
-              "lane_share_ci95": [
-                0.254,
-                0.34
-              ],
-              "extra_distance_pct_median": -0.0,
-              "extra_distance_pct_mean": -0.0,
-              "extra_distance_pct_max": 0.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+          "landmarks": {
+            "requested_pairs": 132,
+            "routable_pairs": 132,
+            "routes": {
+              "fastest": {
+                "adjusted_all": {
+                  "value": 11.687,
+                  "ci95": [
+                    10.9009,
+                    12.5466
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.1954,
+                  "ci95": [
+                    0.1625,
+                    0.2305
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 8.2028,
+                  "ci95": [
+                    7.5616,
+                    8.8189
+                  ]
+                },
+                "per_km_all": {
+                  "value": 36.8364,
+                  "ci95": [
+                    34.2176,
+                    39.4252
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.6159,
+                  "ci95": [
+                    0.5171,
+                    0.7207
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.9427,
+                  "ci95": [
+                    1.7839,
+                    2.099
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.3192,
+                  "ci95": [
+                    0.2785,
+                    0.36
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 0.0,
+                "extra_distance_pct_p90": 0.0,
+                "extra_distance_pct_max": 0.0
+              },
+              "beginner": {
+                "adjusted_all": {
+                  "value": 11.4994,
+                  "ci95": [
+                    10.7515,
+                    12.3104
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2593,
+                  "ci95": [
+                    0.2181,
+                    0.3008
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 6.4868,
+                  "ci95": [
+                    5.9977,
+                    6.9784
+                  ]
+                },
+                "per_km_all": {
+                  "value": 26.8219,
+                  "ci95": [
+                    24.8941,
+                    28.7427
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.6049,
+                  "ci95": [
+                    0.5008,
+                    0.7125
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 0.5755,
+                  "ci95": [
+                    0.5239,
+                    0.6231
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2268,
+                  "ci95": [
+                    0.2034,
+                    0.2515
+                  ]
+                },
+                "extra_distance_pct_median": 4.3073,
+                "extra_distance_pct_mean": 16.0,
+                "extra_distance_pct_p90": 34.6254,
+                "extra_distance_pct_max": 270.9881
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "value": 11.54,
+                  "ci95": [
+                    10.7348,
+                    12.3714
+                  ]
+                },
+                "adjusted_ksi": {
+                  "value": 0.2048,
+                  "ci95": [
+                    0.1692,
+                    0.2425
+                  ]
+                },
+                "rider_weighted_all": {
+                  "value": 7.7863,
+                  "ci95": [
+                    7.231,
+                    8.3432
+                  ]
+                },
+                "per_km_all": {
+                  "value": 34.5332,
+                  "ci95": [
+                    32.1957,
+                    36.8724
+                  ]
+                },
+                "per_km_ksi": {
+                  "value": 0.6128,
+                  "ci95": [
+                    0.5072,
+                    0.7232
+                  ]
+                },
+                "in_sample_per_km_ksi": {
+                  "value": 1.6162,
+                  "ci95": [
+                    1.4714,
+                    1.7389
+                  ]
+                },
+                "lane_share": {
+                  "value": 0.2963,
+                  "ci95": [
+                    0.261,
+                    0.333
+                  ]
+                },
+                "extra_distance_pct_median": 0.0,
+                "extra_distance_pct_mean": 6.2634,
+                "extra_distance_pct_p90": 5.19,
+                "extra_distance_pct_max": 270.9881
+              }
             },
-            "beginner": {
-              "held_out_crashes_per_km": 0.605,
-              "held_out_crashes_per_km_ci95": [
-                0.504,
-                0.704
-              ],
-              "in_sample_crashes_per_km": 0.576,
-              "lane_share": 0.1943,
-              "lane_share_ci95": [
-                0.169,
-                0.221
-              ],
-              "extra_distance_pct_median": 4.3,
-              "extra_distance_pct_mean": 16.0,
-              "extra_distance_pct_max": 271.0,
-              "ridership_adjusted_crashes_per_bike_km": null
-            },
-            "intermediate": {
-              "held_out_crashes_per_km": 0.613,
-              "held_out_crashes_per_km_ci95": [
-                0.509,
-                0.723
-              ],
-              "in_sample_crashes_per_km": 1.616,
-              "lane_share": 0.2681,
-              "lane_share_ci95": [
-                0.232,
-                0.306
-              ],
-              "extra_distance_pct_median": 0.0,
-              "extra_distance_pct_mean": 6.3,
-              "extra_distance_pct_max": 271.0,
-              "ridership_adjusted_crashes_per_bike_km": null
+            "versus_fastest": {
+              "beginner": {
+                "adjusted_all": {
+                  "difference": -0.1876,
+                  "difference_ci95": [
+                    -0.9942,
+                    0.5562
+                  ],
+                  "ratio": 0.984,
+                  "ratio_ci95": [
+                    0.9176,
+                    1.0492
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0639,
+                  "difference_ci95": [
+                    0.0212,
+                    0.1073
+                  ],
+                  "ratio": 1.3272,
+                  "ratio_ci95": [
+                    1.0996,
+                    1.6008
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -1.716,
+                  "difference_ci95": [
+                    -2.3501,
+                    -1.1251
+                  ],
+                  "ratio": 0.7908,
+                  "ratio_ci95": [
+                    0.7283,
+                    0.856
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -10.0145,
+                  "difference_ci95": [
+                    -12.5859,
+                    -7.6105
+                  ],
+                  "ratio": 0.7281,
+                  "ratio_ci95": [
+                    0.6726,
+                    0.7837
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.011,
+                  "difference_ci95": [
+                    -0.1259,
+                    0.1092
+                  ],
+                  "ratio": 0.9822,
+                  "ratio_ci95": [
+                    0.8096,
+                    1.2035
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0924,
+                  "difference_ci95": [
+                    -0.1335,
+                    -0.0515
+                  ],
+                  "ratio": 0.7106,
+                  "ratio_ci95": [
+                    0.6192,
+                    0.8207
+                  ]
+                }
+              },
+              "intermediate": {
+                "adjusted_all": {
+                  "difference": -0.147,
+                  "difference_ci95": [
+                    -0.4058,
+                    0.0911
+                  ],
+                  "ratio": 0.9874,
+                  "ratio_ci95": [
+                    0.9663,
+                    1.0077
+                  ]
+                },
+                "adjusted_ksi": {
+                  "difference": 0.0094,
+                  "difference_ci95": [
+                    -0.0066,
+                    0.0279
+                  ],
+                  "ratio": 1.048,
+                  "ratio_ci95": [
+                    0.9679,
+                    1.1508
+                  ]
+                },
+                "rider_weighted_all": {
+                  "difference": -0.4165,
+                  "difference_ci95": [
+                    -0.8212,
+                    -0.1023
+                  ],
+                  "ratio": 0.9492,
+                  "ratio_ci95": [
+                    0.903,
+                    0.9866
+                  ]
+                },
+                "per_km_all": {
+                  "difference": -2.3033,
+                  "difference_ci95": [
+                    -3.7908,
+                    -1.1001
+                  ],
+                  "ratio": 0.9375,
+                  "ratio_ci95": [
+                    0.8974,
+                    0.9691
+                  ]
+                },
+                "per_km_ksi": {
+                  "difference": -0.0031,
+                  "difference_ci95": [
+                    -0.0539,
+                    0.0568
+                  ],
+                  "ratio": 0.995,
+                  "ratio_ci95": [
+                    0.9112,
+                    1.0945
+                  ]
+                },
+                "lane_share": {
+                  "difference": -0.0229,
+                  "difference_ci95": [
+                    -0.0455,
+                    -0.0034
+                  ],
+                  "ratio": 0.9284,
+                  "ratio_ci95": [
+                    0.865,
+                    0.9885
+                  ]
+                }
+              }
             }
-          },
-          "beginner_minus_fastest_held_out": {
-            "point": -0.011,
-            "ci95": [
-              -0.124,
-              0.104
-            ]
           }
         }
       }
