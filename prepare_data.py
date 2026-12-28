@@ -121,6 +121,9 @@ def source_entry(name, path, package=None):
         details = json.loads(sidecar.read_text())
         entry.update({key: details[key] for key in ("retrieved_at", "licence", "last_refreshed", "url")
                       if details.get(key) and (key != "url" or not package)})
+    if "retrieved_at" not in entry:
+        # A file downloaded before sidecars recorded the time: its modification time is when it arrived.
+        entry["retrieved_at"] = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
     return entry
 
 
@@ -159,10 +162,13 @@ def main():
     bounds = [[south, west], [north, east]]
     local = [r for r in records if west <= r.lng <= east and south <= r.lat <= north]
     local_ksi = [r for r in local if r.ksi]
-    # Node risk still comes from KSI records only: the route model has not changed yet.
-    matched = attach_collisions(graph, local_ksi)
-    print(f"Collisions in coverage: {len(local)} all severities, {len(local_ksi)} KSI; "
-          f"KSI within 30m of graph nodes: {matched}", flush=True)
+    # The router finds each collision's junction itself; these counts are for the metadata.
+    matched_ksi = attach_collisions(graph, local_ksi)
+    matched = attach_collisions(graph, local)
+    for _, data in graph.nodes(data=True):
+        data.pop("collision_ids", None)
+    print(f"Collisions in coverage: {len(local)} all severities ({matched} within 30m of a graph node), "
+          f"{len(local_ksi)} KSI ({matched_ksi} within 30m)", flush=True)
     cycling_path = sources.download("cycling", args.refresh)
     lane_counts = apply_infrastructure(graph, cycling_path)
     print(f"Infrastructure edge multipliers: {lane_counts}", flush=True)
@@ -187,8 +193,8 @@ def main():
                                             count_paths)]]
     metadata = {"built_at": datetime.now(timezone.utc).isoformat(), "city": "toronto",
                 "graph_nodes": len(graph), "graph_edges": graph.number_of_edges(),
-                "collision_records": len(local_ksi), "matched_collision_records": matched,
-                "all_severity_records": len(local),
+                "collision_records": len(local_ksi), "matched_collision_records": matched_ksi,
+                "all_severity_records": len(local), "matched_all_severity_records": matched,
                 "years": [min(r.year for r in ksi), max(r.year for r in ksi)],
                 "all_severity_years": merge_stats["tps_years"],
                 "latest_collision_date": max(r.date for r in local if r.date),
@@ -198,6 +204,10 @@ def main():
                               "count_years": exposure["count_years"]},
                 "sources": {name: source_entry(name, path, package) for name, path, package in source_files}}
     metadata["sources"]["tps-cyclist"]["catalogue"] = sources.TPS_LAYER
+    # "Data updated" on the website: the oldest download in this build, so the date never
+    # claims more freshness than the stalest source has.
+    retrieved = [entry["retrieved_at"] for entry in metadata["sources"].values() if entry.get("retrieved_at")]
+    metadata["data_updated"] = min(retrieved) if len(retrieved) == len(metadata["sources"]) else None
     bundle = {"graph": graph, "records": serialize_records(local), "metadata": metadata}
     target = DATA / "processed" / "toronto.pkl"
     temporary = target.with_suffix(".tmp")
@@ -206,7 +216,8 @@ def main():
     temporary.replace(target)
     # Public, minimal, real records remain available independently of the route API.
     (ROOT / "static" / "collisions.json").write_text(json.dumps({"metadata": metadata,
-        "risk_points": [r.public() for r in local_ksi]}, separators=(",", ":")))
+        "risk_points": [{**r.public(), "lat": round(r.lat, 5), "lng": round(r.lng, 5)} for r in local]},
+        separators=(",", ":")))
     (DATA / "processed" / "metadata.json").write_text(json.dumps(metadata, indent=2))
     (DATA / "processed" / "data-quality.json").write_text(json.dumps(quality, indent=2) + "\n")
     (DATA / "processed" / "backtest-counts.json.gz").write_bytes(gzip.compress(

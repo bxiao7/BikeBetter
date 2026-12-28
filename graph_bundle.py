@@ -17,9 +17,8 @@ def export_bundle(bundle, path):
     graph = bundle["graph"]
     # Local opaque IDs preserve deduplication without publishing source event IDs.
     ids = {row["id"]: str(i) for i, row in enumerate(bundle["records"])}
-    nodes = [[n, {"x": float(d["x"]), "y": float(d["y"]),
-                  "collision_ids": [ids[i] for i in d.get("collision_ids", [])],
-                  **{k: d[k] for k in NODE_FIELDS if k in d}}]
+    # Node `collision_ids` are not exported: the router places each collision itself.
+    nodes = [[n, {"x": float(d["x"]), "y": float(d["y"]), **{k: d[k] for k in NODE_FIELDS if k in d}}]
              for n, d in graph.nodes(data=True)]
     edges = []
     for u, v, key, data in graph.edges(keys=True, data=True):
