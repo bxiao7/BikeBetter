@@ -223,7 +223,10 @@ def test_carto_key_is_optional_browser_configuration(client, monkeypatch):
     assert client.get("/api/config").json["carto_key"] == "test-key"
 
 
-def test_firebase_configuration_never_exposes_server_credentials(client, monkeypatch):
+def test_firebase_configuration_never_exposes_server_credentials(monkeypatch):
+    # Firebase config is only served when accounts are enabled (it is absent from the
+    # routing-only beta's /api/config); this security check targets that mode.
+    client = create_app(Router(graph(), []), accounts=True).test_client()
     monkeypatch.setenv("HERE_API_KEY", "server-only-secret")
     monkeypatch.setenv("FIREBASE_API_KEY", "public-firebase-test-key")
     monkeypatch.delenv("FIREBASE_USE_EMULATORS", raising=False)

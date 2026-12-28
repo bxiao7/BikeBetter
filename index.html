@@ -977,15 +977,7 @@
         <span class="site-brand-name">BikeBetter</span>
         <span class="site-city">Toronto</span>
       </a>
-      <nav class="site-links" aria-label="Main">
-        <a href="/" aria-current="page">Map</a>
-        <a href="/rentals">Rentals</a>
-        <a href="/missing">Missing bikes</a>
-      </nav>
-      <div class="site-account">
-        <span id="account-name"></span>
-        <button type="button" id="auth-button" disabled>Connecting…</button>
-      </div>
+      <span class="site-beta">Routing beta</span>
     </header>
     <div id="map" aria-label="Toronto cycling route map"></div>
     <main>
@@ -1938,12 +1930,6 @@
         );
         $("comparison-hour").textContent =
           `Right now · ${hourLabel(torontoHour())}`;
-        // Sign-in errors from the shared navbar (static/nav-auth.js) use the map's
-        // own notice line and clear themselves.
-        window.addEventListener("bikebetter:notice", (event) => {
-          notice(String(event.detail));
-          setTimeout(() => notice(""), 8000);
-        });
         $("toggle").addEventListener("click", () => {
           const collapsed = document
             .querySelector(".controls")
@@ -2076,6 +2062,5 @@
       }
       init();
     </script>
-    <script type="module" src="/static/nav-auth.js"></script>
   </body>
 </html>

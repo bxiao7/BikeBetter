@@ -8,6 +8,13 @@ safety score. Built for Future Legends UofT 2026.
 Read [AGENTS.md](AGENTS.md) for the shared teammate/agent handoff and
 [the original specification](docs/bikebetter-spec.md) for the product brief.
 
+**Beta scope: routing only.** Google sign-in, bike rentals, Stripe payments, rewards,
+and missing-bike reporting are kept in the repo but unhooked from the running app, so
+the beta is just the map and routing. `/rentals`, `/missing`, and the payment/reward
+APIs return 404, and the navbar shows a "Routing beta" badge. Set
+`BIKEBETTER_ENABLE_ACCOUNTS=1` (or call `create_app(accounts=True)`) to wire the
+account features back in. See the beta-scope note in AGENTS.md.
+
 ## Run the website
 
 Python 3.11 or newer is recommended. The frontend is one `index.html`: Leaflet

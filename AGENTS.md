@@ -21,6 +21,21 @@ Live HERE traffic exists only as a display-only, opt-in map overlay
 on does it feed the traffic term of the safety score.
 Never fabricate collision statistics.
 
+## Beta scope: routing only
+
+The current beta is **routing only**. Google sign-in, bike rentals, Stripe payments,
+rewards, and missing-bike reporting are kept in the repo (`payments.py`, `rewards.py`,
+`firebase_*.py`, `stripe_connect.py`, `rentals.html`, `missing-bikes.html`,
+`static/*` for those pages) but are **unhooked from the running app**. `app.py` gates
+them behind `ACCOUNTS_ENABLED` (env `BIKEBETTER_ENABLE_ACCOUNTS=1`, or
+`create_app(accounts=True)`); when off, the app does not import Stripe/Firebase, the
+`/rentals`, `/missing`, and `/api/payments/*`, `/api/rewards/*` routes are absent, and
+`/api/config` returns only `carto_key`. The map navbar is the brand plus a "Routing
+beta" badge (no account links or sign-in). To reintroduce a feature, enable accounts
+and restore the navbar links; `tests/test_beta_scope.py` pins the boundary and
+`tests/test_navbar.py` covers both the beta map navbar and the preserved rentals navbar.
+The Firebase/rentals/Stripe sections below still describe that preserved code.
+
 ## Decisions and data pitfalls
 
 - Source spec: `docs/bikebetter-spec.md`. Follow its light civic design, palette,
