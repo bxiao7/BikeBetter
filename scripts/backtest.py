@@ -56,6 +56,13 @@ Honesty notes (keep these in mind when reading the output):
 Data: the committed `routing-data/toronto.json.gz` snapshot, so the numbers are
 reproducible without a data rebuild. No raw or person-level data is read or written.
 
+Pairs: "random" is 300 seeded node pairs inside the original map area (4 km around
+U of T) and "landmarks" the 132 directed pairs of the 12 landmarks. These are the sets
+the targets were set on. The street graph was re-downloaded when the map was widened in
+December 2026, so the random pairs are drawn by the same rule from the same area but
+are not the identical node pairs of the earlier runs; `docs/backtest-results-original-map.json`
+keeps the results on the original graph. "random_whole_map" covers the widened map.
+
 Usage:
     .venv/bin/python scripts/backtest.py                 # 2014, 2016, 2018
     .venv/bin/python scripts/backtest.py --cutoffs 2016
@@ -173,10 +180,18 @@ def straight_m(graph, a, b):
     return math.hypot(xa - xb, ya - yb)
 
 
-def random_pairs(graph, count=RANDOM_PAIRS, seed=RANDOM_SEED):
-    """`count` node pairs whose straight-line separation is 1.5-5 km, seed fixed."""
+def random_pairs(graph, count=RANDOM_PAIRS, seed=RANDOM_SEED, bounds=None):
+    """`count` node pairs whose straight-line separation is 1.5-5 km, seed fixed.
+
+    `bounds` ([[south, west], [north, east]]) limits both ends to that box. The targets
+    were set on the original map (4 km around U of T), so the "random" pairs stay inside
+    it after the map was widened; routes between them may still leave it.
+    """
     rng = random.Random(seed)
     nodes = list(graph)
+    if bounds:
+        (south, west), (north, east) = bounds
+        nodes = [n for n in nodes if south <= graph.nodes[n]["y"] <= north and west <= graph.nodes[n]["x"] <= east]
     pairs = []
     while len(pairs) < count:
         a, b = rng.choice(nodes), rng.choice(nodes)
@@ -396,7 +411,11 @@ def run_cutoff(bundle, collisions, cutoff, latest, counts, models=None):
     # rider_all is per daily cyclist; report per million crossings.
     scale = {"adjusted_all": 1e6 / days, "adjusted_ksi": 1e6 / days, "rider_weighted_all": 1e6 / days,
              "adjusted_all_cutoff_ridership": 1e6 / days}
-    pairsets = {"random": random_pairs(context["graph"]), "landmarks": landmark_pairs(context["router"])}
+    core = bundle["metadata"].get("core_bounds")
+    pairsets = {"random": random_pairs(context["graph"], bounds=core), "landmarks": landmark_pairs(context["router"])}
+    if core:
+        # The widened map as a whole, reported beside the original area. Not one of the target sets.
+        pairsets["random_whole_map"] = random_pairs(context["graph"], seed=RANDOM_SEED + 1)
     result = {"cutoff": cutoff,
               "train_years": [min((c.year for c in context["train_ksi"]), default=None), cutoff],
               "test_years": [cutoff + 1, max((c.year for c in context["test_all_records"]), default=None)],
@@ -466,7 +485,9 @@ def main():
 
     bundle = load_bundle(BUNDLE_PATH)
     collisions = reconstruct(bundle["records"])
-    latest = date.fromisoformat(bundle["metadata"]["latest_collision_date"])
+    # The held-out window ends with the police all-severity file, which the primary metric counts.
+    latest = date.fromisoformat(bundle["metadata"].get("all_severity_latest_date")
+                                or bundle["metadata"]["latest_collision_date"])
     counts = load_counts()
     report = {"data": bundle["metadata"], "hour": HOUR, "match_radius_m": MATCH_RADIUS_M,
               "random_pairs": RANDOM_PAIRS, "random_seed": RANDOM_SEED,
