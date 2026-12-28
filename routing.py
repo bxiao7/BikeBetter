@@ -33,7 +33,7 @@ from scipy.spatial import cKDTree
 
 from geo import PROJECT
 from ridership import LANE_TYPES, lane_type_as_of
-from risk import MATCH_RADIUS_M, RiskModel, RiskParams
+from risk import MATCH_RADIUS_M, RiskModel, RiskParams, node_tree, project_records
 from scoring import MIN_DISTANCE_KM, safety_score
 
 CENTER = (43.6629, -79.3957)
@@ -205,11 +205,10 @@ class Router:
         self.records = {r.id: r for r in records}
         self.metadata = dict(metadata or {})
         self.styles = styles or STYLES
-        self.nodes = list(graph)
+        self.nodes, self.tree = node_tree(graph)
         self.node_index = {node: i for i, node in enumerate(self.nodes)}
-        points = [PROJECT.transform(graph.nodes[n]["x"], graph.nodes[n]["y"]) for n in self.nodes]
-        self.tree = cKDTree(points) if points else None
-        self.model = RiskModel(graph, records, as_of_year, params, lane_year, lane_overrides)
+        self.model = RiskModel(graph, records, as_of_year, params, lane_year, lane_overrides,
+                               index=(self.nodes, self.tree))
         self._index_edges(lane_year, lane_overrides)
         self._index_collisions(records)
         self.metadata["routing_model"] = {
@@ -260,10 +259,10 @@ class Router:
     def _index_collisions(self, records):
         """Node -> collisions within 30 m, for the counts shown on a route."""
         self.node_collisions = {}
-        if self.tree is None:
+        if self.tree is None or not records:
             return
-        for record in records:
-            for index in self.tree.query_ball_point(PROJECT.transform(record.lng, record.lat), MATCH_RADIUS_M):
+        for record, near in zip(records, self.tree.query_ball_point(project_records(records), MATCH_RADIUS_M)):
+            for index in near:
                 self.node_collisions.setdefault(index, []).append(record.id)
 
     def _index_parking(self, parking):
@@ -302,10 +301,10 @@ class Router:
 
     def nearest(self, coordinate):
         if self.tree is None:
-            raise RouteError("Choose points inside the downtown coverage area, closer to a street.")
+            raise RouteError("Choose points inside the coverage area, closer to a street.")
         distance, index = self.tree.query(PROJECT.transform(coordinate[1], coordinate[0]))
         if distance > 250:
-            raise RouteError("Choose points inside the downtown coverage area, closer to a street.")
+            raise RouteError("Choose points inside the coverage area, closer to a street.")
         return self.nodes[index]
 
     def _search(self, start, end, costs):

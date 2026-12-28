@@ -55,17 +55,33 @@ class RiskParams:
     pre_lane_discount: float = 0.5
 
 
-def collision_junctions(graph, collisions, radius=MATCH_RADIUS_M):
-    """For each collision: the junction of the nearest node within `radius`, else None."""
+def node_tree(graph):
+    """(nodes, KD-tree of their UTM coordinates): projected in one call, which matters at start-up."""
     nodes = list(graph)
     if not nodes:
+        return nodes, None
+    xs, ys = PROJECT.transform([graph.nodes[n]["x"] for n in nodes], [graph.nodes[n]["y"] for n in nodes])
+    return nodes, cKDTree(np.column_stack([xs, ys]))
+
+
+def project_records(collisions):
+    """UTM coordinates of collisions as an (n, 2) array."""
+    if not collisions:
+        return np.zeros((0, 2))
+    xs, ys = PROJECT.transform([record.lng for record in collisions], [record.lat for record in collisions])
+    return np.column_stack([xs, ys])
+
+
+def collision_junctions(graph, collisions, radius=MATCH_RADIUS_M, index=None):
+    """For each collision: the junction of the nearest node within `radius`, else None.
+
+    `index` is an optional (nodes, tree) from node_tree, to avoid building it twice.
+    """
+    nodes, tree = index or node_tree(graph)
+    if tree is None or not collisions:
         return [None] * len(collisions)
-    tree = cKDTree([PROJECT.transform(graph.nodes[n]["x"], graph.nodes[n]["y"]) for n in nodes])
-    result = []
-    for record in collisions:
-        _, index = tree.query(PROJECT.transform(record.lng, record.lat), distance_upper_bound=radius)
-        result.append(graph.nodes[nodes[index]]["junction"] if index < len(nodes) else None)
-    return result
+    _, nearest = tree.query(project_records(collisions), distance_upper_bound=radius)
+    return [graph.nodes[nodes[i]]["junction"] if i < len(nodes) else None for i in nearest]
 
 
 def junction_profiles(graph, lane_year=None, lane_overrides=None):
@@ -126,7 +142,7 @@ class RiskModel:
     """
 
     def __init__(self, graph, collisions, as_of_year=None, params=RiskParams(), lane_year=None,
-                 lane_overrides=None):
+                 lane_overrides=None, index=None):
         collisions = list(collisions)
         self.params = params
         self.as_of_year = as_of_year if as_of_year is not None else max((r.year for r in collisions), default=0)
@@ -141,7 +157,7 @@ class RiskModel:
         # Weighted collisions by the hour they happened (column 24: hour unknown).
         self.by_hour = np.zeros((count, 25))
         self.matched = 0
-        for record, junction in zip(collisions, collision_junctions(graph, collisions)):
+        for record, junction in zip(collisions, collision_junctions(graph, collisions, index=index)):
             if junction is None:
                 continue
             self.matched += 1
