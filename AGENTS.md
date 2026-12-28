@@ -53,7 +53,8 @@ The Firebase/rentals/Stripe sections below still describe that preserved code.
   probability of injury.
 - **Wording (user rule for scoring-v4):** in new UI copy say "fewer recorded
   collisions" (per rider, where that is what is meant), never "safer" or "safe".
-  `tests/test_graph_bundle.py` checks the page. The card label "Safety score" predates
+  `tests/test_page_copy.py` checks the page. Raw counts can be higher on the route
+  with fewer collisions per rider; the comparison line then adds "(more in total)". The card label "Safety score" predates
   the rule and was left as it was; ask the user before renaming it.
 - The UI shows a 0-100 **score** per route (`scoring.py`): 100 minus points for the
   route's collision rate relative to ridership, for riding without a bike lane, and
@@ -152,22 +153,42 @@ years.
   - The bundle is version 2 (`graph_bundle.py`); version 1 still loads.
     `routing-data/backtest-counts.json.gz` holds per-site count volumes using counts
     only up to 2012, 2014, 2016, 2018, and all years, so a backtest never sees later
-    counts. `docs/data-quality.json` is the coverage report. Both are copied by
+    counts. `docs/data-quality.json` is the coverage report (30% of street length
+    counted on the original map, 24% on the widened one). Both are copied by
     `scripts/export_routing_bundle.py`; rerun it after `prepare_data.py`.
   - The backtest's primary metric is held-out collisions (all severities) per million
     estimated bike-km. Do not change the metric or the pairs to make a model pass.
 - **Phase 3 (done): the model.** See the route-choice bullets above and the README
   ("The model", "Backtest", "Choosing the parameters"). Held-out results at cutoffs
-  2014/2016/2018: Beginner's ridership-adjusted rate is 19-26% below the fastest
-  route's and Intermediate's 13-18% (intervals exclude no difference), Beginner lane
-  share 13-18 points above. Tests that encoded the v3 rules were rewritten with a note
+  2014/2016/2018 on the widened map: Beginner's ridership-adjusted rate is 17-28%
+  below the fastest route's and Intermediate's 12-21% (intervals exclude no
+  difference), Beginner lane share 15-21 points above. Tests that encoded the v3 rules were rewritten with a note
   on each (`tests/test_selection.py`, `tests/test_routing.py`, `tests/test_scoring.py`).
-- **Phase 4:** wider map, scheduled rebuild, "data updated" date in the UI.
+- **Phase 4 (done): coverage and updates.**
+  - The map now runs west past Islington Avenue (`MAP_BOUNDS` in `prepare_data.py`;
+    `CORE_BOUNDS` is the original box, kept so the backtest's target pairs stay in the
+    area the targets were set on). 22,327 nodes; bundle 3.1 MB; cold start about 1.2 s
+    and a route about 8 ms locally (`scripts/benchmark.py`, `docs/performance.json`).
+  - `lane_corrections.json` overrides the City's lane file where it is out of date,
+    each entry with public sources. Today: Bloor Street West, Clissold Road to Royal
+    York Road, removed October 2026 and still a cycle track in the City's file. A
+    corrected edge keeps `lane_was` / `lane_removed`, so past-year models still see the
+    lane. Delete an entry when `scripts/check_data.py` reports it redundant. More
+    removals are announced (Bloor, Yonge, University): add entries only from public
+    sources, never from guesses.
+  - `scripts/check_data.py` checks a fresh build against the committed one (schema, row
+    counts, date range, data quality, corrections, model targets).
+  - `.github/workflows/refresh-data.yml` rebuilds weekly and opens or updates one pull
+    request from the `data-refresh` branch. It must never merge, push to the default
+    branch, or deploy; `tests/test_data_refresh.py` pins that. Not yet run on GitHub.
+  - The footer shows "data updated" from `metadata.data_updated`: the day the stalest
+    source was downloaded, never the build time.
 
 ## Intended layout and commands
 
-`prepare_data.py`: download, clean, cache graph, match infrastructure, attach risk,
-estimate ridership. `sources.py`, `collisions.py`, `ridership.py`: see scoring-v4 above.
+`prepare_data.py`: download, clean, cache graph, match infrastructure, apply lane
+corrections, estimate ridership. After it, run `scripts/export_routing_bundle.py`,
+`scripts/check_data.py`, and the tests. `sources.py`, `collisions.py`, `ridership.py`: see scoring-v4 above.
 `routing.py`: parsing and routing model. `risk.py`: junction risk. `app.py`: Flask API
 and website. `scoring.py`: route score formula and constants (see README).
 `legacy_routing.py`: the previous model, for the backtest only.
@@ -242,8 +263,8 @@ Leaflet CDN assets still need internet in the browser.
 The Toronto website, local data builder, Flask API, real collision layer, rider
 controls, ETA-first route cards with a score, local place search, and
 regression tests are implemented.
-The verified local build has 12,294 nodes, 29,231 edges, 8,479 junctions, and 6,753
-cyclist collisions in coverage (442 KSI; 6,640 within 30 metres of a node). KSI
+The verified local build has 22,327 nodes, 54,291 edges, 15,159 junctions, and 8,023
+cyclist collisions in coverage (533 KSI; 7,889 within 30 metres of a node). KSI
 records span 2006–2026 and police all-severity records 2014–2026.
 See README for setup and model limitations; the public map JSON is committed,
 but each teammate must run `prepare_data.py` for their local graph cache.
