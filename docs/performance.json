@@ -1,0 +1,107 @@
+[
+  {
+    "label": "previous model (main), original map",
+    "measured_at": "2026-12-28T21:37:41Z",
+    "python": "3.13.7",
+    "bundle_bytes": 1421303,
+    "graph_nodes": 12294,
+    "graph_edges": 29231,
+    "collision_records": 442,
+    "cold_start_s": {
+      "median": 0.89,
+      "min": 0.86,
+      "max": 1.08,
+      "runs": 5
+    },
+    "route_ms": {
+      "beginner": {
+        "median": 63.1,
+        "p90": 120.8,
+        "max": 205.2
+      },
+      "intermediate": {
+        "median": 9.2,
+        "p90": 63.6,
+        "max": 140.7
+      },
+      "confident": {
+        "median": 7.6,
+        "p90": 11.7,
+        "max": 20.1
+      }
+    },
+    "route_requests": 300,
+    "route_failures": 0,
+    "response_kb_median": 46.9
+  },
+  {
+    "label": "v4, original map (4 km around U of T)",
+    "measured_at": "2026-12-28T21:37:18Z",
+    "python": "3.13.7",
+    "bundle_bytes": 1765383,
+    "graph_nodes": 12294,
+    "graph_edges": 29231,
+    "collision_records": 6753,
+    "cold_start_s": {
+      "median": 0.89,
+      "min": 0.89,
+      "max": 1.32,
+      "runs": 5
+    },
+    "route_ms": {
+      "beginner": {
+        "median": 5.4,
+        "p90": 6.9,
+        "max": 18.0
+      },
+      "intermediate": {
+        "median": 5.1,
+        "p90": 6.4,
+        "max": 10.0
+      },
+      "confident": {
+        "median": 3.4,
+        "p90": 4.6,
+        "max": 5.1
+      }
+    },
+    "route_requests": 300,
+    "route_failures": 0,
+    "response_kb_median": 49.3
+  },
+  {
+    "label": "v4, extended map (west to Islington)",
+    "measured_at": "2026-12-28T21:51:48Z",
+    "python": "3.13.7",
+    "bundle_bytes": 3096824,
+    "graph_nodes": 22327,
+    "graph_edges": 54291,
+    "collision_records": 8023,
+    "cold_start_s": {
+      "median": 1.21,
+      "min": 1.18,
+      "max": 1.38,
+      "runs": 5
+    },
+    "route_ms": {
+      "beginner": {
+        "median": 7.5,
+        "p90": 9.1,
+        "max": 128.8
+      },
+      "intermediate": {
+        "median": 7.1,
+        "p90": 8.3,
+        "max": 19.3
+      },
+      "confident": {
+        "median": 4.6,
+        "p90": 5.6,
+        "max": 6.1
+      }
+    },
+    "route_requests": 300,
+    "route_failures": 0,
+    "response_kb_median": 57.5
+  }
+]
