@@ -16,7 +16,7 @@ import osmnx as ox
 import ridership
 import sources
 from collisions import load_tps, merge_collisions
-from routing import CENTER, attach_collisions, load_collisions, serialize_records
+from routing import attach_collisions, load_collisions, serialize_records
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -24,6 +24,12 @@ DATA = ROOT / "data"
 # (scripts/backtest.py), so a model tested on later years never sees later counts.
 # The two years before each backtest cutoff are there for choosing parameters.
 BACKTEST_COUNT_YEARS = (2012, 2014, 2016, 2018)
+# The street graph's box, [[south, west], [north, east]]. Until December 2026 it was 4 km
+# around U of T (west edge at -79.4454, near Roncesvalles). The west edge now lies past
+# Islington Avenue, so Bloor Street West through Etobicoke is on the map. The other three
+# sides are unchanged. `--refresh-graph` downloads this box again.
+CORE_BOUNDS = [[43.6269, -79.4454], [43.6989, -79.3459]]
+MAP_BOUNDS = [[43.6269, -79.5350], [43.6989, -79.3459]]
 
 
 def download(name, extension=None, refresh=False):
@@ -107,6 +113,57 @@ def apply_infrastructure(graph, path):
     return dict(counts)
 
 
+LANE_MULTIPLIER = {"protected": 0.55, "painted": 0.80, "none": 1.0}
+CORRECTION_MARGIN = 0.0002         # about 16 m: an edge ending at the limit's cross street still counts
+
+
+def load_lane_corrections(path=None):
+    path = path or ROOT / "lane_corrections.json"
+    return json.loads(path.read_text())["corrections"] if path.exists() else []
+
+
+def _in_correction(graph, u, v, data, correction):
+    name = data.get("name")
+    if correction["street"] not in (name if isinstance(name, (list, tuple)) else [name]):
+        return False
+    if "west" in correction:
+        low, high, axis = correction["west"], correction["east"], "x"
+    else:
+        low, high, axis = correction["south"], correction["north"], "y"
+    return all(low - CORRECTION_MARGIN <= graph.nodes[n][axis] <= high + CORRECTION_MARGIN for n in (u, v))
+
+
+def apply_lane_corrections(graph, corrections):
+    """Override the City file's lane type on listed stretches (lane_corrections.json).
+
+    The City's bikeway file lags the street: a removed lane can stay in it for months. A
+    corrected edge takes the stated `lane_type`, and remembers what the file said
+    (`lane_was`) and from which year the correction holds (`lane_removed`), so the lane
+    still exists for models of earlier years. Returns one report row per correction;
+    `redundant` is true when the City file already agrees and the entry can be deleted.
+    """
+    report = []
+    for correction in corrections:
+        edges = metres = disagreeing = 0
+        for u, v, data in graph.edges(data=True):
+            if not _in_correction(graph, u, v, data, correction):
+                continue
+            edges += 1
+            metres += float(data["length"])
+            if data.get("lane_type", "none") == correction["lane_type"]:
+                continue
+            disagreeing += 1
+            data["lane_was"] = data.get("lane_type", "none")
+            data["lane_removed"] = int(correction["since_year"])
+            data["lane_type"] = correction["lane_type"]
+            data["lane_multiplier"] = LANE_MULTIPLIER[correction["lane_type"]]
+        report.append({"id": correction["id"], "street": correction["street"], "lane_type": correction["lane_type"],
+                       "effective": correction.get("effective"), "edges_in_stretch": edges,
+                       "metres_in_stretch": round(metres), "edges_corrected": disagreeing,
+                       "redundant": edges > 0 and disagreeing == 0, "matched_nothing": edges == 0})
+    return report
+
+
 def file_sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -151,7 +208,8 @@ def main():
         ox.settings.cache_folder = str(DATA / "osm-cache")
         ox.settings.log_console = True
         ox.settings.requests_timeout = 180
-        graph = ox.graph_from_point(CENTER, dist=4000, network_type="bike")
+        (south, west), (north, east) = MAP_BOUNDS
+        graph = ox.graph_from_bbox((west, south, east, north), network_type="bike")
         with graph_path.open("wb") as target:
             pickle.dump(graph, target, protocol=pickle.HIGHEST_PROTOCOL)
     print(f"Graph: {len(graph):,} nodes / {graph.number_of_edges():,} edges", flush=True)
@@ -170,8 +228,16 @@ def main():
     print(f"Collisions in coverage: {len(local)} all severities ({matched} within 30m of a graph node), "
           f"{len(local_ksi)} KSI ({matched_ksi} within 30m)", flush=True)
     cycling_path = sources.download("cycling", args.refresh)
-    lane_counts = apply_infrastructure(graph, cycling_path)
+    apply_infrastructure(graph, cycling_path)
+    corrections = apply_lane_corrections(graph, load_lane_corrections())
+    lane_counts = dict(Counter(float(data["lane_multiplier"]) for _, _, data in graph.edges(data=True)))
     print(f"Infrastructure edge multipliers: {lane_counts}", flush=True)
+    for row in corrections:
+        print(f"Lane correction {row['id']}: {row['edges_corrected']} of {row['edges_in_stretch']} edges changed "
+              f"({row['metres_in_stretch']} m in stretch)"
+              + ("; REDUNDANT, the City file already agrees" if row["redundant"] else "")
+              + ("; MATCHED NO EDGES, check the street name and bounds" if row["matched_nothing"] else ""),
+              flush=True)
 
     count_paths = [sources.download(name, args.refresh)
                    for name in ("tmc", "counters-locations", "counters-daily", "counters-15min")]
@@ -198,8 +264,11 @@ def main():
                 "years": [min(r.year for r in ksi), max(r.year for r in ksi)],
                 "all_severity_years": merge_stats["tps_years"],
                 "latest_collision_date": max(r.date for r in local if r.date),
-                "bounds": bounds, "source_counts": counts,
-                "infrastructure_edges": lane_counts,
+                # The police file ends earlier than the KSI file; rates over all severities
+                # must use its end date, not the latest KSI record's.
+                "all_severity_latest_date": merge_stats["tps_latest_date"],
+                "bounds": bounds, "core_bounds": CORE_BOUNDS, "source_counts": counts,
+                "infrastructure_edges": lane_counts, "lane_corrections": corrections,
                 "ridership": {"segments_by_source": exposure["segments_by_source"],
                               "count_years": exposure["count_years"]},
                 "sources": {name: source_entry(name, path, package) for name, path, package in source_files}}

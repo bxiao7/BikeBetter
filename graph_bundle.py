@@ -9,7 +9,7 @@ VERSION = 2
 # What a route request or the backtest needs, and nothing else from the build graph.
 NODE_FIELDS = ("junction", "junction_volume", "junction_volume_source")
 EDGE_FIELDS = ("length", "lane_multiplier", "name", "road_class", "lane_type", "lane_installed",
-               "lane_upgraded", "lane_trail", "bike_volume", "volume_source")
+               "lane_upgraded", "lane_trail", "lane_removed", "lane_was", "bike_volume", "volume_source")
 RECORD_FIELDS = ("lat", "lng", "year", "hour", "fatal", "severity", "source")
 
 

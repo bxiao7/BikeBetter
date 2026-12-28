@@ -1,7 +1,7 @@
 {
   "collisions": {
     "merge": {
-      "ksi_cyclist_collisions": 923,
+      "ksi_cyclist_collisions": 940,
       "tps_cyclist_collisions": 13658,
       "tps_without_coordinates": 871,
       "tps_years": [
@@ -9,10 +9,10 @@
         2026
       ],
       "tps_latest_date": "2026-09-30",
-      "ksi_in_overlap_years": 513,
-      "ksi_matched_to_tps": 482,
+      "ksi_in_overlap_years": 530,
+      "ksi_matched_to_tps": 493,
       "ksi_matched_to_unlocated_tps": 28,
-      "ksi_unmatched_in_overlap_years": 31,
+      "ksi_unmatched_in_overlap_years": 37,
       "match_distance_m": {
         "median": 8.5,
         "p90": 101.2,
@@ -21,142 +21,143 @@
       "tps_fatal": 36,
       "tps_fatal_matched_to_ksi": 31,
       "tps_unlocated_dropped": 843,
-      "merged_records": 13256,
+      "merged_records": 13262,
       "merged_by_severity": {
-        "major": 868,
-        "fatal": 60,
-        "pdo": 3180,
-        "injury": 9148
+        "major": 884,
+        "fatal": 61,
+        "pdo": 3179,
+        "injury": 9138
       },
       "merged_by_source": {
-        "ksi": 441,
-        "both": 482,
-        "tps": 12333
+        "ksi": 447,
+        "both": 493,
+        "tps": 12322
       }
     },
-    "in_coverage": 6753,
+    "in_coverage": 8023,
     "in_coverage_by_severity": {
-      "major": 421,
-      "fatal": 23,
-      "pdo": 1850,
-      "injury": 4459
+      "major": 506,
+      "fatal": 29,
+      "pdo": 2154,
+      "injury": 5334
     },
     "in_coverage_by_source": {
-      "ksi": 232,
-      "both": 210,
-      "tps": 6311
+      "ksi": 274,
+      "both": 259,
+      "tps": 7490
     },
     "in_coverage_by_year": {
       "2006": {
-        "major": 33
+        "major": 35
       },
       "2007": {
-        "major": 13
+        "major": 14
       },
       "2008": {
-        "major": 20
+        "major": 26,
+        "fatal": 1
       },
       "2009": {
-        "major": 15,
+        "major": 21,
         "fatal": 1
       },
       "2010": {
-        "major": 20,
-        "fatal": 1
+        "major": 25,
+        "fatal": 2
       },
       "2011": {
-        "major": 28,
+        "major": 34,
         "fatal": 1
       },
       "2012": {
-        "major": 47,
-        "fatal": 1
+        "major": 51,
+        "fatal": 2
       },
       "2013": {
-        "major": 35,
+        "major": 40,
         "fatal": 1
       },
       "2014": {
-        "major": 15,
-        "pdo": 145,
-        "injury": 411
+        "major": 21,
+        "pdo": 164,
+        "injury": 476
       },
       "2015": {
-        "major": 23,
+        "major": 31,
         "fatal": 2,
-        "pdo": 127,
-        "injury": 425
+        "pdo": 155,
+        "injury": 505
       },
       "2016": {
-        "major": 23,
+        "major": 25,
         "fatal": 1,
-        "injury": 458,
-        "pdo": 93
+        "injury": 540,
+        "pdo": 105
       },
       "2017": {
-        "major": 21,
-        "fatal": 3,
-        "injury": 358,
-        "pdo": 99
+        "major": 24,
+        "fatal": 4,
+        "injury": 428,
+        "pdo": 111
       },
       "2018": {
-        "major": 13,
-        "fatal": 2,
-        "injury": 315,
-        "pdo": 78
+        "major": 18,
+        "fatal": 3,
+        "injury": 361,
+        "pdo": 91
       },
       "2019": {
-        "major": 21,
-        "injury": 239,
-        "pdo": 98
+        "major": 27,
+        "injury": 282,
+        "pdo": 120
       },
       "2020": {
-        "major": 10,
+        "major": 12,
         "fatal": 3,
-        "pdo": 119,
-        "injury": 208
+        "pdo": 148,
+        "injury": 270
       },
       "2021": {
-        "major": 6,
+        "major": 7,
         "fatal": 1,
-        "injury": 248,
-        "pdo": 109
+        "injury": 311,
+        "pdo": 125
       },
       "2022": {
-        "major": 18,
+        "major": 20,
         "fatal": 1,
-        "pdo": 219,
-        "injury": 227
+        "pdo": 268,
+        "injury": 272
       },
       "2023": {
-        "major": 21,
-        "injury": 401,
-        "pdo": 225
+        "major": 23,
+        "injury": 477,
+        "pdo": 253
       },
       "2024": {
-        "major": 21,
+        "major": 25,
         "fatal": 3,
-        "injury": 450,
-        "pdo": 192
+        "injury": 546,
+        "pdo": 228
       },
       "2025": {
         "major": 13,
         "fatal": 1,
-        "injury": 430,
-        "pdo": 211
+        "injury": 505,
+        "pdo": 232
       },
       "2026": {
-        "major": 5,
-        "injury": 289,
-        "pdo": 135,
-        "fatal": 1
+        "major": 14,
+        "fatal": 2,
+        "injury": 361,
+        "pdo": 154
       }
     },
     "by_ridership_basis_of_nearest_junction": {
-      "no_junction_within_30m": 113,
-      "measured": 5294,
-      "estimated": 1341,
-      "measured_legs": 5
+      "no_junction_within_30m": 134,
+      "measured": 6241,
+      "estimated": 1639,
+      "measured_legs": 9
     }
   },
   "ridership": {
@@ -200,9 +201,15 @@
       "video14": 1.0
     },
     "permanent_counters_citywide": 26,
-    "tmc_sites_on_map": 1390,
-    "permanent_counters_on_map": 14,
+    "tmc_sites_on_map": 2051,
+    "permanent_counters_on_map": 16,
     "counter_vs_tmc_same_segment": [
+      {
+        "counter": "Bloor St W, east of Old Mill Trl",
+        "counter_volume": 361,
+        "tmc_volume": 272,
+        "ratio": 0.75
+      },
       {
         "counter": "Bloor St W, east of Palmerston Blvd",
         "counter_volume": 5938,
@@ -214,6 +221,12 @@
         "counter_volume": 5941,
         "tmc_volume": 4187,
         "ratio": 0.7
+      },
+      {
+        "counter": "Bloor St W, west of Oakmount Rd",
+        "counter_volume": 892,
+        "tmc_volume": 544,
+        "ratio": 0.61
       },
       {
         "counter": "Queens Quay W, east of Stadium Rd",
@@ -260,145 +273,145 @@
     ],
     "counter_scale_applied": 0.7,
     "segments_filled_by_counter": 5,
-    "junctions": 8479,
-    "segments": 12075,
+    "junctions": 15159,
+    "segments": 21283,
     "junctions_by_source": {
-      "measured": 1328,
-      "estimated": 7034,
-      "measured_legs": 117
+      "measured": 1956,
+      "estimated": 13012,
+      "measured_legs": 191
     },
     "segments_by_source": {
-      "measured": 3531,
-      "class": 5573,
-      "same_street": 2971
+      "same_street": 5171,
+      "measured": 5357,
+      "class": 10755
     },
     "edges_by_source": {
-      "measured": 6713,
-      "junction": 6551,
-      "class": 11140,
-      "same_street": 4827
+      "junction": 12642,
+      "same_street": 9134,
+      "measured": 10424,
+      "class": 22091
     },
     "length_share_by_source": {
-      "class": 0.4395,
-      "junction": 0.0556,
-      "measured": 0.2971,
-      "same_street": 0.2078
+      "class": 0.4824,
+      "junction": 0.0599,
+      "measured": 0.2445,
+      "same_street": 0.2132
     },
     "class_medians": {
       "major/protected": {
-        "bikes_per_day": 1908.8,
+        "bikes_per_day": 917.2,
         "basis": "cell",
-        "measured_segments": 139
+        "measured_segments": 211
       },
       "major/painted": {
-        "bikes_per_day": 1067.4,
-        "basis": "road_class",
-        "measured_segments": 3
+        "bikes_per_day": 44.8,
+        "basis": "cell",
+        "measured_segments": 11
       },
       "major/none": {
-        "bikes_per_day": 576.2,
+        "bikes_per_day": 157.4,
         "basis": "cell",
-        "measured_segments": 91
+        "measured_segments": 180
       },
       "minor/protected": {
-        "bikes_per_day": 1154.5,
+        "bikes_per_day": 897.6,
         "basis": "cell",
-        "measured_segments": 135
+        "measured_segments": 159
       },
       "minor/painted": {
-        "bikes_per_day": 873.4,
+        "bikes_per_day": 322.0,
         "basis": "cell",
-        "measured_segments": 31
+        "measured_segments": 99
       },
       "minor/none": {
-        "bikes_per_day": 592.5,
+        "bikes_per_day": 356.8,
         "basis": "cell",
-        "measured_segments": 761
+        "measured_segments": 1165
       },
       "collector/protected": {
-        "bikes_per_day": 1096.6,
+        "bikes_per_day": 1094.6,
         "basis": "cell",
-        "measured_segments": 163
+        "measured_segments": 162
       },
       "collector/painted": {
-        "bikes_per_day": 620.2,
+        "bikes_per_day": 439.6,
         "basis": "cell",
-        "measured_segments": 109
+        "measured_segments": 202
       },
       "collector/none": {
-        "bikes_per_day": 267.2,
+        "bikes_per_day": 110.0,
         "basis": "cell",
-        "measured_segments": 286
+        "measured_segments": 555
       },
       "local/protected": {
-        "bikes_per_day": 667.2,
+        "bikes_per_day": 658.4,
         "basis": "cell",
-        "measured_segments": 41
+        "measured_segments": 47
       },
       "local/painted": {
-        "bikes_per_day": 305.5,
+        "bikes_per_day": 186.0,
         "basis": "cell",
-        "measured_segments": 20
+        "measured_segments": 29
       },
       "local/none": {
-        "bikes_per_day": 101.8,
+        "bikes_per_day": 58.0,
         "basis": "cell",
-        "measured_segments": 1592
+        "measured_segments": 2312
       },
       "service/protected": {
-        "bikes_per_day": 5.3,
+        "bikes_per_day": 3.4,
         "basis": "road_class",
-        "measured_segments": 3
+        "measured_segments": 4
       },
       "service/painted": {
-        "bikes_per_day": 5.3,
+        "bikes_per_day": 3.4,
         "basis": "road_class",
         "measured_segments": 0
       },
       "service/none": {
-        "bikes_per_day": 4.8,
+        "bikes_per_day": 3.4,
         "basis": "cell",
-        "measured_segments": 125
+        "measured_segments": 188
       },
       "path/protected": {
-        "bikes_per_day": 185.4,
+        "bikes_per_day": 55.4,
         "basis": "cell",
-        "measured_segments": 10
+        "measured_segments": 11
       },
       "path/painted": {
-        "bikes_per_day": 67.5,
+        "bikes_per_day": 42.4,
         "basis": "road_class",
         "measured_segments": 1
       },
       "path/none": {
-        "bikes_per_day": 42.4,
+        "bikes_per_day": 11.8,
         "basis": "cell",
         "measured_segments": 21
       }
     },
     "cross_validation": {
-      "same_street": {
-        "segments": 3435,
-        "median_factor_off": 1.41,
-        "p90_factor_off": 4.0,
-        "within_factor_2": 0.743,
-        "median_bias_factor": 0.96
+      "class": {
+        "segments": 1175,
+        "median_factor_off": 2.79,
+        "p90_factor_off": 17.12,
+        "within_factor_2": 0.362,
+        "median_bias_factor": 1.4
       },
       "all": {
-        "segments": 4147,
-        "median_factor_off": 1.5,
-        "p90_factor_off": 6.3,
-        "within_factor_2": 0.678,
+        "segments": 6220,
+        "median_factor_off": 1.6,
+        "p90_factor_off": 7.65,
+        "within_factor_2": 0.629,
         "median_bias_factor": 0.98
       },
-      "class": {
-        "segments": 712,
-        "median_factor_off": 2.63,
-        "p90_factor_off": 18.72,
-        "within_factor_2": 0.365,
-        "median_bias_factor": 1.45
+      "same_street": {
+        "segments": 5045,
+        "median_factor_off": 1.49,
+        "p90_factor_off": 5.05,
+        "within_factor_2": 0.692,
+        "median_bias_factor": 0.95
       },
-      "spearman": 0.847
+      "spearman": 0.849
     },
     "temporal_factors": {
       "window_share": {
@@ -434,28 +447,28 @@
     },
     "counts_available_by_cutoff": {
       "2012": {
-        "tmc_sites_near_map": 339,
+        "tmc_sites_near_map": 509,
         "counters_near_map": 1,
         "tmc_counts_citywide": 1572
       },
       "2014": {
-        "tmc_sites_near_map": 498,
+        "tmc_sites_near_map": 739,
         "counters_near_map": 3,
         "tmc_counts_citywide": 2585
       },
       "2016": {
-        "tmc_sites_near_map": 655,
+        "tmc_sites_near_map": 983,
         "counters_near_map": 3,
         "tmc_counts_citywide": 4246
       },
       "2018": {
-        "tmc_sites_near_map": 868,
+        "tmc_sites_near_map": 1265,
         "counters_near_map": 5,
         "tmc_counts_citywide": 5658
       },
       "all": {
-        "tmc_sites_near_map": 1493,
-        "counters_near_map": 14,
+        "tmc_sites_near_map": 2179,
+        "counters_near_map": 16,
         "tmc_counts_citywide": 15420
       }
     }

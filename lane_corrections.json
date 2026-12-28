@@ -1,0 +1,21 @@
+{
+  "about": "Bike lanes that the City of Toronto's cycling-network file gets wrong today, corrected at data-build time (prepare_data.apply_lane_corrections). Each entry must cite a public source and should be deleted once the City's file agrees with it: scripts/check_data.py reports an entry as redundant when the file no longer shows a lane there. Bounds are longitudes for an east-west street (west, east) or latitudes for a north-south one (south, north).",
+  "corrections": [
+    {
+      "id": "bloor-west-clissold-royal-york",
+      "street": "Bloor Street West",
+      "west": -79.5247,
+      "east": -79.5113,
+      "lane_type": "none",
+      "since_year": 2026,
+      "effective": "2026-10-30",
+      "reason": "The Province of Ontario removed the protected bike lanes on Bloor Street West between Clissold Road and Royal York Road (about 1.2 km) and restored vehicle lanes. Work began 13 October 2026 and was declared complete on 30 October 2026. The City's cycling-network file, last refreshed 2026-11-16, still lists a Cycle Track on this stretch.",
+      "sources": [
+        "https://news.ontario.ca/en/release/1008213/ontario_completes_removal_of_bike_lanes_on_bloor_street_west",
+        "https://nowtoronto.com/news/ontario-completes-bloor-street-bike-lane-removal/",
+        "https://www.cp24.com/local/toronto/2026/10/30/bloor-west-bike-lane-removal-complete-ontario-transportation-minister-confirms/"
+      ],
+      "checked": "2026-12-28"
+    }
+  ]
+}

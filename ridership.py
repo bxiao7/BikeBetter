@@ -115,7 +115,8 @@ def lane_type_as_of(data, year=None, overrides=None):
 
     Uses the City's install and upgrade years. A lane upgraded after `year` is taken to
     have been a painted lane before the upgrade (the City file records only today's type).
-    Trails count as protected.
+    A lane removed since (lane_corrections.json) still counts in the years before its
+    removal. Trails count as protected.
 
     `overrides` ({corridor: lane type}, e.g. {"bloor": "none"}) replaces the lane type on a
     whole named corridor, for comparing routes with and without its lanes. It changes the
@@ -129,6 +130,9 @@ def lane_type_as_of(data, year=None, overrides=None):
     if lane is None:                       # graphs from before lane types: only the multiplier
         multiplier = float(data.get("lane_multiplier", 1.0))
         lane = "protected" if multiplier <= 0.55 else "painted" if multiplier < 1.0 else "none"
+    removed = data.get("lane_removed")     # a lane_corrections.json entry: the lane was there before
+    if removed is not None and year is not None and year < removed:
+        lane = data.get("lane_was", lane)
     if lane == "none" or year is None:
         return lane
     installed, upgraded = data.get("lane_installed"), data.get("lane_upgraded")

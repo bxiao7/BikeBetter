@@ -168,7 +168,12 @@ def test_published_theft_file_is_valid_attributed_and_free_of_ids():
 def test_published_parking_file_covers_the_map_with_known_kinds():
     data = json.loads((ROOT / "static" / "bike-parking.json").read_text(encoding="utf-8"))
     assert data["metadata"]["count"] == len(data["spots"]) > 5000
-    (south, west), (north, east) = BOUNDS
+    # Was the fixed downtown box (BOUNDS). The map was widened west in December 2026, and the
+    # parking file follows the routing map's own bounds, so the test reads them from there.
+    published = json.loads((ROOT / "static" / "collisions.json").read_text(encoding="utf-8"))
+    (south, west), (north, east) = published["metadata"]["bounds"]
+    assert west < BOUNDS[0][1] - 0.05, "the map should reach past Islington Avenue"
+    assert sum(lng < BOUNDS[0][1] for _, lng, _, _ in data["spots"]) > 100, "parking in the western extension"
     for lat, lng, kind, capacity in data["spots"]:
         assert south - 0.01 < lat < north + 0.01 and west - 0.01 < lng < east + 0.01
         assert kind in ("ring", "rack", "large", "station")
