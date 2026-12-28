@@ -1,0 +1,486 @@
+{
+  "data": {
+    "built_at": "2026-09-19T15:24:50.900524+00:00",
+    "city": "toronto",
+    "graph_nodes": 12294,
+    "graph_edges": 29231,
+    "collision_records": 442,
+    "matched_collision_records": 370,
+    "years": [
+      2006,
+      2026
+    ],
+    "bounds": [
+      [
+        43.6274748,
+        -79.4454156
+      ],
+      [
+        43.6988688,
+        -79.3459756
+      ]
+    ],
+    "source_counts": {
+      "person_rows": 20723,
+      "unique_collisions": 7598,
+      "cyclist_collisions": 923,
+      "invalid_cyclist_records": 0
+    },
+    "infrastructure_edges": {
+      "1.0": 26540,
+      "0.55": 2090,
+      "0.8": 601
+    },
+    "sources": {
+      "ksi": {
+        "catalogue": "https://open.toronto.ca/dataset/motor-vehicle-collisions-involving-killed-or-seriously-injured-persons/",
+        "sha256": "d319d43f2eb333cc0638473bb4c496b6e15f8fdc878318dcd779d7201a76b3bc"
+      },
+      "cycling": {
+        "catalogue": "https://open.toronto.ca/dataset/cycling-network/",
+        "sha256": "c5d53a5fd367d39da5cdd58f97b8f95d4d94fcbc760ab15d55620c34dfc6fec1"
+      }
+    }
+  },
+  "hour": 13,
+  "match_radius_m": 30.0,
+  "random_pairs": 300,
+  "random_seed": 1,
+  "straight_line_m": [
+    1500.0,
+    5000.0
+  ],
+  "bootstrap_samples": 2000,
+  "note": "Current collisions-only model. crashes/km rewards empty streets; the primary ridership-adjusted metric arrives in Phase 2.",
+  "cutoffs": [
+    {
+      "cutoff": 2014,
+      "train_years": [
+        2006,
+        2014
+      ],
+      "test_years": [
+        2015,
+        2026
+      ],
+      "train_crashes": 231,
+      "test_crashes": 211,
+      "pairsets": {
+        "random": {
+          "requested_pairs": 300,
+          "routable_pairs": 299,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 1.031,
+              "held_out_crashes_per_km_ci95": [
+                0.957,
+                1.114
+              ],
+              "in_sample_crashes_per_km": 1.089,
+              "lane_share": 0.244,
+              "lane_share_ci95": [
+                0.217,
+                0.274
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 0.898,
+              "held_out_crashes_per_km_ci95": [
+                0.834,
+                0.965
+              ],
+              "in_sample_crashes_per_km": 0.549,
+              "lane_share": 0.2098,
+              "lane_share_ci95": [
+                0.187,
+                0.235
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 2.8,
+              "extra_distance_pct_max": 77.9,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 1.025,
+              "held_out_crashes_per_km_ci95": [
+                0.952,
+                1.105
+              ],
+              "in_sample_crashes_per_km": 1.068,
+              "lane_share": 0.2433,
+              "lane_share_ci95": [
+                0.215,
+                0.273
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.1,
+              "extra_distance_pct_max": 13.8,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.134,
+            "ci95": [
+              -0.187,
+              -0.08
+            ]
+          }
+        },
+        "landmarks": {
+          "requested_pairs": 132,
+          "routable_pairs": 132,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 1.257,
+              "held_out_crashes_per_km_ci95": [
+                1.123,
+                1.388
+              ],
+              "in_sample_crashes_per_km": 1.302,
+              "lane_share": 0.2957,
+              "lane_share_ci95": [
+                0.254,
+                0.34
+              ],
+              "extra_distance_pct_median": -0.0,
+              "extra_distance_pct_mean": -0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 1.164,
+              "held_out_crashes_per_km_ci95": [
+                1.038,
+                1.288
+              ],
+              "in_sample_crashes_per_km": 0.506,
+              "lane_share": 0.247,
+              "lane_share_ci95": [
+                0.211,
+                0.285
+              ],
+              "extra_distance_pct_median": 0.3,
+              "extra_distance_pct_mean": 16.4,
+              "extra_distance_pct_max": 324.1,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 1.246,
+              "held_out_crashes_per_km_ci95": [
+                1.112,
+                1.381
+              ],
+              "in_sample_crashes_per_km": 1.202,
+              "lane_share": 0.2863,
+              "lane_share_ci95": [
+                0.246,
+                0.33
+              ],
+              "extra_distance_pct_median": -0.0,
+              "extra_distance_pct_mean": 4.2,
+              "extra_distance_pct_max": 244.5,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.093,
+            "ci95": [
+              -0.191,
+              0.018
+            ]
+          }
+        }
+      }
+    },
+    {
+      "cutoff": 2016,
+      "train_years": [
+        2006,
+        2016
+      ],
+      "test_years": [
+        2017,
+        2026
+      ],
+      "train_crashes": 280,
+      "test_crashes": 162,
+      "pairsets": {
+        "random": {
+          "requested_pairs": 300,
+          "routable_pairs": 299,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 0.779,
+              "held_out_crashes_per_km_ci95": [
+                0.71,
+                0.847
+              ],
+              "in_sample_crashes_per_km": 1.341,
+              "lane_share": 0.244,
+              "lane_share_ci95": [
+                0.217,
+                0.274
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 0.664,
+              "held_out_crashes_per_km_ci95": [
+                0.606,
+                0.722
+              ],
+              "in_sample_crashes_per_km": 0.552,
+              "lane_share": 0.1869,
+              "lane_share_ci95": [
+                0.167,
+                0.209
+              ],
+              "extra_distance_pct_median": 0.6,
+              "extra_distance_pct_mean": 4.2,
+              "extra_distance_pct_max": 86.5,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 0.772,
+              "held_out_crashes_per_km_ci95": [
+                0.704,
+                0.838
+              ],
+              "in_sample_crashes_per_km": 1.283,
+              "lane_share": 0.2422,
+              "lane_share_ci95": [
+                0.214,
+                0.272
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.3,
+              "extra_distance_pct_max": 32.1,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.116,
+            "ci95": [
+              -0.161,
+              -0.068
+            ]
+          }
+        },
+        "landmarks": {
+          "requested_pairs": 132,
+          "routable_pairs": 132,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 0.981,
+              "held_out_crashes_per_km_ci95": [
+                0.876,
+                1.089
+              ],
+              "in_sample_crashes_per_km": 1.577,
+              "lane_share": 0.2957,
+              "lane_share_ci95": [
+                0.254,
+                0.34
+              ],
+              "extra_distance_pct_median": -0.0,
+              "extra_distance_pct_mean": -0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 0.851,
+              "held_out_crashes_per_km_ci95": [
+                0.748,
+                0.953
+              ],
+              "in_sample_crashes_per_km": 0.524,
+              "lane_share": 0.2134,
+              "lane_share_ci95": [
+                0.185,
+                0.242
+              ],
+              "extra_distance_pct_median": 2.4,
+              "extra_distance_pct_mean": 18.5,
+              "extra_distance_pct_max": 324.1,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 0.981,
+              "held_out_crashes_per_km_ci95": [
+                0.877,
+                1.09
+              ],
+              "in_sample_crashes_per_km": 1.427,
+              "lane_share": 0.2806,
+              "lane_share_ci95": [
+                0.24,
+                0.324
+              ],
+              "extra_distance_pct_median": -0.0,
+              "extra_distance_pct_mean": 4.3,
+              "extra_distance_pct_max": 251.9,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.131,
+            "ci95": [
+              -0.244,
+              -0.008
+            ]
+          }
+        }
+      }
+    },
+    {
+      "cutoff": 2018,
+      "train_years": [
+        2006,
+        2018
+      ],
+      "test_years": [
+        2019,
+        2026
+      ],
+      "train_crashes": 319,
+      "test_crashes": 123,
+      "pairsets": {
+        "random": {
+          "requested_pairs": 300,
+          "routable_pairs": 299,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 0.603,
+              "held_out_crashes_per_km_ci95": [
+                0.546,
+                0.662
+              ],
+              "in_sample_crashes_per_km": 1.517,
+              "lane_share": 0.244,
+              "lane_share_ci95": [
+                0.217,
+                0.274
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 0.497,
+              "held_out_crashes_per_km_ci95": [
+                0.452,
+                0.547
+              ],
+              "in_sample_crashes_per_km": 0.561,
+              "lane_share": 0.1789,
+              "lane_share_ci95": [
+                0.16,
+                0.198
+              ],
+              "extra_distance_pct_median": 1.3,
+              "extra_distance_pct_mean": 5.2,
+              "extra_distance_pct_max": 87.5,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 0.594,
+              "held_out_crashes_per_km_ci95": [
+                0.537,
+                0.651
+              ],
+              "in_sample_crashes_per_km": 1.409,
+              "lane_share": 0.2418,
+              "lane_share_ci95": [
+                0.214,
+                0.271
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 0.4,
+              "extra_distance_pct_max": 41.1,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.106,
+            "ci95": [
+              -0.154,
+              -0.055
+            ]
+          }
+        },
+        "landmarks": {
+          "requested_pairs": 132,
+          "routable_pairs": 132,
+          "routes": {
+            "fastest": {
+              "held_out_crashes_per_km": 0.616,
+              "held_out_crashes_per_km_ci95": [
+                0.521,
+                0.722
+              ],
+              "in_sample_crashes_per_km": 1.943,
+              "lane_share": 0.2957,
+              "lane_share_ci95": [
+                0.254,
+                0.34
+              ],
+              "extra_distance_pct_median": -0.0,
+              "extra_distance_pct_mean": -0.0,
+              "extra_distance_pct_max": 0.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "beginner": {
+              "held_out_crashes_per_km": 0.605,
+              "held_out_crashes_per_km_ci95": [
+                0.504,
+                0.704
+              ],
+              "in_sample_crashes_per_km": 0.576,
+              "lane_share": 0.1943,
+              "lane_share_ci95": [
+                0.169,
+                0.221
+              ],
+              "extra_distance_pct_median": 4.3,
+              "extra_distance_pct_mean": 16.0,
+              "extra_distance_pct_max": 271.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            },
+            "intermediate": {
+              "held_out_crashes_per_km": 0.613,
+              "held_out_crashes_per_km_ci95": [
+                0.509,
+                0.723
+              ],
+              "in_sample_crashes_per_km": 1.616,
+              "lane_share": 0.2681,
+              "lane_share_ci95": [
+                0.232,
+                0.306
+              ],
+              "extra_distance_pct_median": 0.0,
+              "extra_distance_pct_mean": 6.3,
+              "extra_distance_pct_max": 271.0,
+              "ridership_adjusted_crashes_per_bike_km": null
+            }
+          },
+          "beginner_minus_fastest_held_out": {
+            "point": -0.011,
+            "ci95": [
+              -0.124,
+              0.104
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
