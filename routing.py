@@ -53,10 +53,19 @@ class Collision:
     light: str = ""
     visibility: str = ""
     road_class: str = ""
+    # All-severity fields (collisions.py). KSI-only records keep the defaults.
+    severity: str = ""       # fatal | major | injury | pdo ("" = a KSI record from an older build)
+    source: str = "ksi"      # ksi | tps | both: which official dataset(s) hold the record
+    date: str = ""           # ISO date, used only to match the two sources at build time
+
+    @property
+    def ksi(self):
+        """In the City's killed-or-seriously-injured dataset (alone or matched to a police record)."""
+        return self.source != "tps"
 
     def public(self):
-        return {"lat": self.lat, "lng": self.lng, "year": self.year,
-                "severity": "fatal" if self.fatal else "serious"}
+        severity = "fatal" if self.fatal else "serious" if self.ksi else self.severity
+        return {"lat": self.lat, "lng": self.lng, "year": self.year, "severity": severity}
 
 
 def parse_hour(value):
@@ -112,7 +121,9 @@ def load_collisions(path: Path):
             records.append(Collision(identifier, lat, lng, date.year, hour, group["fatal"],
                                      row.get("injury", ""), row.get("impactype", ""),
                                      row.get("light", ""), row.get("visibility", row.get("visible", "")),
-                                     row.get("road_class", "")))
+                                     row.get("road_class", ""),
+                                     severity="fatal" if group["fatal"] else "major",
+                                     source="ksi", date=date.date().isoformat()))
         except (KeyError, ValueError, OverflowError):
             invalid += 1
     records.sort(key=lambda item: item.id)
