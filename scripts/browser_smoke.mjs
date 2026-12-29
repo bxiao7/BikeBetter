@@ -82,13 +82,14 @@ try {
     ),
   );
   checks.push("Empty map, real collision layer, desktop bounds");
-  // The shared fixed navbar (same bar as the Rentals page); panels sit below it.
+  // The routing-beta navbar: brand and a "Routing beta" badge, no account links (those
+  // are unhooked in the beta; tests/test_navbar.py). Panels sit below the fixed bar.
   assert(
     await evaluate(
-      "(() => { const nav = document.querySelector('.site-nav'); const bar = nav.getBoundingClientRect(); const links = [...nav.querySelectorAll('.site-links a')].map((a) => a.textContent.trim()); return getComputedStyle(nav).position === 'fixed' && bar.top === 0 && bar.height >= 56 && links.join() === 'Map,Rentals' && nav.querySelector('[aria-current=\"page\"]').textContent.trim() === 'Map' && nav.querySelector('.site-brand').textContent.includes('BikeBetter') && nav.querySelector('.site-city').textContent.trim() === 'Toronto' && !!document.getElementById('auth-button') && document.querySelector('.controls').getBoundingClientRect().top >= bar.bottom && document.querySelector('.comparison').getBoundingClientRect().top >= bar.bottom; })()",
+      "(() => { const nav = document.querySelector('.site-nav'); const bar = nav.getBoundingClientRect(); return getComputedStyle(nav).position === 'fixed' && bar.top === 0 && bar.height >= 56 && nav.querySelectorAll('.site-links a').length === 0 && nav.querySelector('.site-brand').textContent.includes('BikeBetter') && nav.querySelector('.site-city').textContent.trim() === 'Toronto' && nav.querySelector('.site-beta').textContent.trim() === 'Routing beta' && !document.getElementById('auth-button') && document.querySelector('.controls').getBoundingClientRect().top >= bar.bottom && document.querySelector('.comparison').getBoundingClientRect().top >= bar.bottom; })()",
     ),
   );
-  checks.push("Fixed navbar: brand, Map/Rentals, sign-in; panels sit below it");
+  checks.push("Fixed beta navbar: brand and badge, no account links; panels sit below it");
   await screenshot("desktop-empty");
 
   await evaluate(
@@ -107,12 +108,15 @@ try {
       (score) => Number.isInteger(score) && score >= 0 && score <= 100,
     ),
   );
-  if (actual.safer > actual.direct)
-    assert(actual.delta.includes("more recorded"));
+  // The comparison line is per rider. Raw counts can be higher on the route with fewer
+  // per rider (busier streets); they are shown on each card, checked above, and the line
+  // itself does not repeat them.
+  assert(/(fewer|more|Same) recorded collisions per rider/.test(actual.delta));
+  assert(!actual.delta.includes("in total"));
   checks.push("Two map clicks produce real route counts and honest comparison");
   assert(
     await evaluate(
-      "/^(<1|\\d+)min$/.test($('direct-eta').textContent) && $('direct-caption').textContent.includes('recorded cyclist KSI collision')",
+      "/^(<1|\\d+)min$/.test($('direct-eta').textContent) && $('direct-caption').textContent.includes('recorded cyclist collision')",
     ),
   );
   assert(
@@ -271,10 +275,10 @@ try {
   assert(
     await evaluate("$('toggle').getAttribute('aria-expanded') === 'true'"),
   );
-  // On a phone the navbar still fits in one row: brand, links, and the sign-in button.
+  // On a phone the beta navbar still fits in one row: brand, then the badge.
   assert(
     await evaluate(
-      "(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const brand = r('.site-brand'), links = r('.site-links'), button = r('#auth-button'); return brand.right <= links.left && links.right <= button.left && button.right <= innerWidth && r('.site-nav').height <= 64 && r('.controls').top >= r('.site-nav').bottom; })()",
+      "(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const brand = r('.site-brand'), badge = r('.site-beta'); return brand.right <= badge.left && badge.right <= innerWidth && r('.site-nav').height <= 64 && r('.controls').top >= r('.site-nav').bottom; })()",
     ),
   );
   checks.push("Mobile layout, readable comparison, expandable controls");

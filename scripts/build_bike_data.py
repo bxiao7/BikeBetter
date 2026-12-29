@@ -12,11 +12,14 @@ in each file's metadata. This is the only place these datasets are downloaded.
 from __future__ import annotations
 
 import json
+import ssl
 import sys
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+import certifi
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -36,8 +39,26 @@ PARKING_PACKAGES = {
 HEADERS = {"User-Agent": "BikeBetter-data-build (hackathon project)"}
 
 
+def map_bounds():
+    """The routing map's box, from the published collision file the data build writes
+    (so parking follows the map when it is widened), else the original downtown box."""
+    try:
+        return json.loads((ROOT / "static" / "collisions.json").read_text())["metadata"]["bounds"]
+    except (OSError, ValueError, KeyError):
+        return DEFAULT_BOUNDS
+
+
+def _tls_context():
+    """System roots plus certifi's, as traffic.HereClient does: some macOS Python installs
+    ship without system roots. Verification stays on."""
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
+
+
 def get_json(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120) as response:
+    request = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=120, context=_tls_context()) as response:
         return json.load(response)
 
 
@@ -89,7 +110,7 @@ def main():
                     "occurrence year, premises type."},
         "points": points})
     print("Bike parking (City of Toronto Open Data)")
-    spots = normalize_parking(download_parking(), DEFAULT_BOUNDS)
+    spots = normalize_parking(download_parking(), map_bounds())
     print(f"  {len(spots)} existing spots inside the map area")
     write(ROOT / "static" / "bike-parking.json", {
         "metadata": {

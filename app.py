@@ -14,11 +14,15 @@ from graph_bundle import load_bundle
 from routing import Collision, RouteError, Router
 from scoring import safety_score
 from traffic import DEFAULT_BOUNDS, TrafficCache, load_env_file
-from firebase_config import public_firebase_config
-from payments import payments_blueprint, public_payment_config
-from rewards import rewards_blueprint
 
 ROOT = Path(__file__).resolve().parent
+
+# Beta scope: routing only. Google sign-in, bike rentals, Stripe payments, rewards,
+# and missing-bike reporting are kept in the codebase (payments.py, rewards.py,
+# firebase_*.py, rentals.html, missing-bikes.html) but are unhooked from the running
+# app. Set BIKEBETTER_ENABLE_ACCOUNTS=1 (or pass accounts=True to create_app) to wire
+# them back in. When off, the app never imports the Stripe/Firebase modules.
+ACCOUNTS_ENABLED = os.getenv("BIKEBETTER_ENABLE_ACCOUNTS") == "1"
 LANDMARKS = [
     ("University of Toronto · King's College Circle", 43.6629, -79.3957),
     ("Union Station", 43.6453, -79.3806),
@@ -57,15 +61,24 @@ def validate_payload(payload):
     return payload
 
 
-def create_app(router=None, cache_path=None, traffic=None):
+def create_app(router=None, cache_path=None, traffic=None, accounts=None):
+    accounts = ACCOUNTS_ENABLED if accounts is None else accounts
     app = Flask(__name__, static_folder=str(ROOT / "static"))
-    app.register_blueprint(payments_blueprint())
-    app.register_blueprint(rewards_blueprint())
     app.config["MAX_CONTENT_LENGTH"] = 8192
-    @app.before_request
-    def payment_payload_limit():
-        if request.endpoint in {'payments.webhook', 'payments.connect_webhook'}:
-            request.max_content_length = 262144
+    account_config = None
+    if accounts:
+        # Imported lazily so the routing-only beta never loads Stripe/Firebase.
+        from firebase_config import public_firebase_config
+        from payments import payments_blueprint, public_payment_config
+        from rewards import rewards_blueprint
+        app.register_blueprint(payments_blueprint())
+        app.register_blueprint(rewards_blueprint())
+        account_config = (public_firebase_config, public_payment_config)
+
+        @app.before_request
+        def payment_payload_limit():
+            if request.endpoint in {'payments.webhook', 'payments.connect_webhook'}:
+                request.max_content_length = 262144
     if router is None:
         path = Path(cache_path) if cache_path is not None else ROOT / "data/processed/toronto.pkl"
         if cache_path is None and (os.getenv("VERCEL") or not path.exists()):
@@ -106,27 +119,28 @@ def create_app(router=None, cache_path=None, traffic=None):
     def index():
         return send_from_directory(ROOT, "index.html")
 
-    def firebase_page(filename):
-        response = send_from_directory(ROOT, filename)
-        local_connect = " http://127.0.0.1:8080 http://127.0.0.1:9099" if os.getenv("FIREBASE_USE_EMULATORS") == "1" else ""
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
-            "script-src 'self' https://www.gstatic.com https://apis.google.com https://*.stripe.com; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://*.stripe.com; "
-            "frame-src https://*.stripe.com https://*.link.com https://blyatbike.firebaseapp.com http://127.0.0.1:9099; "
-            "connect-src 'self' https://*.googleapis.com https://*.stripe.com https://*.link.com" + local_connect + ";"
-        )
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        return response
+    if accounts:
+        def firebase_page(filename):
+            response = send_from_directory(ROOT, filename)
+            local_connect = " http://127.0.0.1:8080 http://127.0.0.1:9099" if os.getenv("FIREBASE_USE_EMULATORS") == "1" else ""
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+                "script-src 'self' https://www.gstatic.com https://apis.google.com https://*.stripe.com; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://*.stripe.com; "
+                "frame-src https://*.stripe.com https://*.link.com https://blyatbike.firebaseapp.com http://127.0.0.1:9099; "
+                "connect-src 'self' https://*.googleapis.com https://*.stripe.com https://*.link.com" + local_connect + ";"
+            )
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+            return response
 
-    @app.get("/rentals")
-    def rentals():
-        return firebase_page("rentals.html")
+        @app.get("/rentals")
+        def rentals():
+            return firebase_page("rentals.html")
 
-    @app.get("/missing")
-    def missing():
-        return firebase_page("missing-bikes.html")
+        @app.get("/missing")
+        def missing():
+            return firebase_page("missing-bikes.html")
 
     @app.get("/api/health")
     def health():
@@ -140,7 +154,12 @@ def create_app(router=None, cache_path=None, traffic=None):
     @app.get("/api/config")
     def config():
         # CARTO basemap keys are browser-visible; restrict their allowed referrers.
-        return jsonify(carto_key=os.environ.get("CARTO_BASEMAP_KEY", ""), firebase=public_firebase_config(), payments=public_payment_config())
+        data = {"carto_key": os.environ.get("CARTO_BASEMAP_KEY", "")}
+        if account_config:
+            firebase_config, payment_config = account_config
+            data["firebase"] = firebase_config()
+            data["payments"] = payment_config()
+        return jsonify(**data)
 
     @app.get("/api/places")
     def search():
@@ -157,13 +176,14 @@ def create_app(router=None, cache_path=None, traffic=None):
         if not router:
             return jsonify(error="Routing is unavailable. The collision map is still shown below."), 503
         # Live traffic joins the score only when the client asks (its Live traffic switch is on)
-        # and the server already holds fresh data. This never calls HERE. The same score both
-        # picks the route for beginner and intermediate riders and is shown on the cards.
+        # and the server already holds fresh data. This never calls HERE. The score is shown
+        # on the cards and can veto a styled route that would score below the fastest one.
         index = traffic.congestion_index() if payload.get("traffic") else None
 
         def score(path):
             share = index.share(path["geometry"]["coordinates"]) if index is not None else None
-            return safety_score(path["ksi_total"], path["ksi_fatal"], path["distance_m"], share)
+            lanes = path["lane_share"]
+            return safety_score(path["risk"]["ratio"], lanes["protected"], lanes["painted"], share)
 
         try:
             result = router.route(payload["origin"], payload["destination"],

@@ -3,11 +3,20 @@ import pytest
 from shapely.geometry import LineString
 
 from app import create_app
+from ridership import LANE_TYPES
 from routing import Collision, Router, attach_collisions, load_collisions, parse_hour, time_weight
+
+NODES = {1: (-79.3900, 43.6600), 2: (-79.3890, 43.6600), 3: (-79.3895, 43.6605), 4: (-79.3880, 43.6600)}
 
 
 def record(identifier="a", hour=8, fatal=False):
     return Collision(identifier, 43.66, -79.39, 2024, hour, fatal)
+
+
+def at(node, identifier="a", hour=8, fatal=False):
+    """A KSI collision at one of the test graph's nodes."""
+    lng, lat = NODES[node]
+    return Collision(identifier, lat, lng, 2024, hour, fatal)
 
 
 def graph():
@@ -65,54 +74,74 @@ def test_midnight_and_missing_time():
     assert time_weight(None, 0) == 1
 
 
+# --- the route model -------------------------------------------------------------------------
+# These tests were rewritten for ridership-risk-v4. The old ones drove `Router._route(alpha)`
+# and node `collision_ids`, neither of which exists now: routes come from riding styles
+# (`route(..., level, hour)`), and the router finds each collision's place from its
+# coordinates. Each test keeps the property the old one protected, or says what replaced it.
+
+def beginner(router, hour=8):
+    return router.route([43.66, -79.39], [43.66, -79.388], 1, hour)["safer"]
+
+
+def fastest(router, hour=8):
+    return router.route([43.66, -79.39], [43.66, -79.388], 3, hour)["safer"]
+
+
 def test_node_radius_and_unique_route_counts():
+    # Unchanged property: a collision near two route nodes is counted once, and one far away
+    # not at all. The route now also reports collisions of every severity.
     g = graph()
     g.nodes[2]["x"] = -79.3899  # same collision attaches to two nearby nodes
-    records = [record(), Collision("far", 43.70, -79.39, 2024, 8, False)]
-    assert attach_collisions(g, records) == 1
-    router = Router(g, records)
-    route = router._route(1, 4, 0, 8)
-    assert route["ksi_total"] == 1
+    records = [record(), Collision("far", 43.70, -79.39, 2024, 8, False),
+               Collision("minor", 43.66, -79.39, 2024, 8, False, severity="injury", source="tps")]
+    assert attach_collisions(g, records) == 2
     assert g.nodes[3]["collision_ids"] == []
+    route = fastest(Router(g, records))
+    assert route["ksi_total"] == 1 and route["collisions_total"] == 2
 
 
-def test_distance_baseline_risk_detour_and_level():
+def test_fastest_is_pure_distance_and_recorded_collisions_move_only_cautious_riders():
+    # Was test_distance_baseline_risk_detour_and_level (alpha 0 / 0.9 / 0.2). Same idea with
+    # riding styles: the fastest route ignores collisions and lanes; a Beginner goes round a
+    # junction with a collision record when the detour is small; an Intermediate rider, who
+    # trades less distance for it, does not.
     g = graph()
-    g[1][3][0]["length"] = 200
-    g[3][4][0]["length"] = 200
-    g.nodes[2]["collision_ids"] = ["a"]
-    router = Router(g, [record()])
-    assert router._route(1, 4, 0, 8)["distance_m"] == 200
-    assert router._route(1, 4, 0.9, 8)["distance_m"] == 400
-    assert router._route(1, 4, 0.2, 8)["distance_m"] == 200
-    g[1][3][0]["lane_multiplier"] = 0.55
-    g[3][4][0]["lane_multiplier"] = 0.55
-    assert router._route(1, 4, 0, 8)["distance_m"] == 200
+    for u, v in [(1, 3), (3, 4)]:
+        g[u][v][0]["length"] = 108
+    router = Router(g, [at(2, "a", fatal=True)])
+    assert fastest(router)["distance_m"] == 200
+    assert beginner(router)["distance_m"] == 216 and beginner(router)["ksi_total"] == 0
+    assert router.route([43.66, -79.39], [43.66, -79.388], 2, 8)["safer"]["distance_m"] == 200
+    for u, v in [(1, 3), (3, 4)]:
+        g[u][v][0]["lane_multiplier"] = 0.55
+    assert fastest(Router(g, [at(2, "a", fatal=True)]))["distance_m"] == 200
 
 
 def test_hour_changes_route():
+    # Unchanged property: collisions near the trip's hour count double, so the same trip can
+    # go a different way at 8 am and 10 pm. Two corridors, one collision each.
     g = graph()
-    # Two corridors, different collision times, one common normalization scale.
-    g[1][3][0]["length"] = 115
-    g[3][4][0]["length"] = 115
-    g.nodes[2]["collision_ids"] = ["a"]
-    g.nodes[3]["collision_ids"] = ["b"]
-    router = Router(g, [record("a", 8), record("b", 22)])
-    assert router._route(1, 4, 0.9, 8)["distance_m"] == 230
-    assert router._route(1, 4, 0.9, 22)["distance_m"] == 200
+    for u, v in [(1, 3), (3, 4)]:
+        g[u][v][0]["length"] = 102
+    router = Router(g, [at(2, "a", hour=8), at(3, "b", hour=22)])
+    assert beginner(router, 8)["distance_m"] == 204
+    assert beginner(router, 22)["distance_m"] == 200
 
 
-@pytest.mark.parametrize("lane", [0.55, 0.80])
-def test_lane_priority_accepts_a_longer_route_with_equal_history(lane):
+@pytest.mark.parametrize("lane,intermediate_m", [(0.55, 240), (0.80, 200)])
+def test_lane_priority_accepts_a_longer_route_with_equal_history(lane, intermediate_m):
+    # Lanes are back in route choice (the v3 model had dropped them). A Beginner takes a 20%
+    # longer route for either kind of lane. An Intermediate rider does so for a protected
+    # lane only: a painted lane is worth 10% to them, less than this detour. The old test
+    # had every alpha take the lane, because the v2 discount did not depend on the rider.
     g = graph()
-    g[1][3][0]["length"] = 120
-    g[3][4][0]["length"] = 120
-    g[1][3][0]["lane_multiplier"] = lane
-    g[3][4][0]["lane_multiplier"] = lane
+    for u, v in [(1, 3), (3, 4)]:
+        g[u][v][0].update(length=120, lane_multiplier=lane)
     router = Router(g, [])
-    for alpha in (0.2, 0.5, 0.9):
-        assert router._route(1, 4, alpha, 8)["distance_m"] == 240
-    assert router._route(1, 4, 0, 8)["distance_m"] == 200
+    assert beginner(router)["distance_m"] == 240
+    assert router.route([43.66, -79.39], [43.66, -79.388], 2, 8)["safer"]["distance_m"] == intermediate_m
+    assert fastest(router)["distance_m"] == 200
 
 
 def test_protected_lane_preferred_over_painted_lane():
@@ -121,53 +150,90 @@ def test_protected_lane_preferred_over_painted_lane():
         g[u][v][0]["lane_multiplier"] = 0.8
     for u, v in [(1, 3), (3, 4)]:
         g[u][v][0]["lane_multiplier"] = 0.55
-    router = Router(g, [])
-    assert router._route(1, 4, 0.5, 8)["distance_m"] == 260
+    route = beginner(Router(g, []))
+    assert route["distance_m"] == 260
+    assert route["lane_share"] == {"protected": 1.0, "painted": 0.0}
 
 
-def test_node_penalty_not_erased_by_a_short_protected_approach():
-    g = graph()
-    g[1][2][0].update(length=1, lane_multiplier=0.55)
-    g[2][4][0].update(length=199, lane_multiplier=0.55)
-    g.nodes[2]["collision_ids"] = ["a"]
-    router = Router(g, [record(fatal=True)])
-    assert router._route(1, 4, 0.5, 8)["ksi_total"] == 0
-    # Splitting an approach into shorter edges must not dilute intersection risk.
-    g.add_node(5, x=-79.3895, y=43.66, collision_ids=[])
-    g.remove_edge(1, 2)
-    g.add_edge(1, 5, length=0.9, lane_multiplier=0.55)
-    g.add_edge(5, 2, length=0.1, lane_multiplier=0.55)
-    split = Router(g, [record(fatal=True)])
-    assert split._route(1, 4, 0.5, 8)["ksi_total"] == 0
+def test_intersection_risk_does_not_depend_on_the_approach_edge():
+    # Was test_node_penalty_not_erased_by_a_short_protected_approach. The property is the
+    # same: the cost of entering a risky intersection must not shrink because the edge
+    # leading to it is short or has a lane, nor when that approach is split into more
+    # edges. The old test checked it through the route taken; the new cost has a lane
+    # factor strong enough to change that route, so this checks the cost term itself.
+    def risk_entering(g, node):
+        router = Router(g, [at(2, "a", fatal=True)])
+        junction = router.model.index[g.nodes[node]["junction"]]
+        entering = [i for i in range(len(router.edge_v)) if router.edge_enters[i] == junction]
+        style = router.styles[1]
+        extra = router.edge_costs(style, 8) - router.edge_length * [style.lane_factor.get(LANE_TYPES[c], 1.0)
+                                                                    for c in router.edge_lane]
+        assert len({round(float(extra[i]), 6) for i in entering}) == 1       # same for every approach
+        return float(extra[entering[0]]) / style.risk_m, float(router.model.relative(8)[junction])
+
+    plain = graph()
+    short_lane = graph()
+    short_lane[1][2][0].update(length=1, lane_multiplier=0.55)
+    short_lane[2][4][0].update(length=199, lane_multiplier=0.55)
+    charged, relative = risk_entering(short_lane, 2)
+    assert charged == pytest.approx(relative) and relative > 1.5       # well above an average crossing
+    assert risk_entering(plain, 2)[0] > risk_entering(plain, 3)[0]
+    # Splitting the approach adds a junction of its own but leaves this one's charge in place.
+    split = graph()
+    split.add_node(5, x=-79.3895, y=43.66, collision_ids=[])
+    split.remove_edge(1, 2)
+    split.add_edge(1, 5, length=50)
+    split.add_edge(5, 2, length=50)
+    assert risk_entering(split, 2)[0] > 1.5
 
 
-def test_common_scale_preserves_time_boost_even_with_one_risk_node():
-    g = graph()
-    g.nodes[2]["collision_ids"] = ["a"]
-    router = Router(g, [record(hour=23)])
-    assert router.risks[1][2] == 2 * router.risks[12][2]
-    assert all(0 <= risk <= 1 for values in router.risks.values() for risk in values.values())
+def test_time_boost_doubles_a_collision_at_its_own_hour():
+    # Was test_common_scale_preserves_time_boost_even_with_one_risk_node, which guarded the
+    # old "divide by one maximum across all hours" normalisation. That normalisation is
+    # gone: risk is now relative to the map mean for the trip hour. What still must hold is
+    # that the boost reaches the model, and that the index stays finite and positive.
+    router = Router(graph(), [at(2, "a", hour=23)])
+    junction = router.model.index[2]
+    assert router.model.weighted(1)[junction] == 2 * router.model.weighted(12)[junction]
+    for hour in (1, 12):
+        relative = router.model.relative(hour)
+        assert all(value > 0 for value in relative) and relative[junction] == max(relative)
 
 
-def test_fatal_weight_and_missing_time_survive_normalization():
-    g = graph()
-    g.nodes[2]["collision_ids"] = ["a"]
-    g.nodes[3]["collision_ids"] = ["b"]
-    router = Router(g, [record("a", None, True), record("b", None, False)])
-    assert router.risks[8][2] == 3 * router.risks[8][3]
-    assert router.risks[8] == router.risks[22]
+def test_severity_weights_and_missing_time():
+    # Was test_fatal_weight_and_missing_time_survive_normalization (fatal x3, others x1).
+    # Now killed-or-seriously-injured x3, other injury x1, property damage only x0.5, and a
+    # collision with no recorded time is never boosted.
+    records = [at(2, "a", hour=None, fatal=True),
+               Collision("b", 43.6605, -79.3895, 2024, None, False, severity="injury", source="tps"),
+               Collision("c", 43.66, -79.388, 2024, None, False, severity="pdo", source="tps")]
+    router = Router(graph(), records)
+    weighted = router.model.weighted()
+    index = router.model.index
+    assert weighted[index[2]] == 3 * weighted[index[3]] == 6 * weighted[index[4]]
+    assert list(router.model.weighted(8)) == list(router.model.weighted(22)) == list(weighted)
 
 
 def test_parallel_edge_selection_preserves_geometry():
+    # Unchanged property: with two edges between the same nodes, each route uses the one
+    # that is cheapest for it, and its geometry is drawn in the direction of travel.
     g = graph()
     curve = [(-79.3900, 43.6600), (-79.3898, 43.6601), (-79.3890, 43.6600)]
     g.add_edge(1, 2, length=110, lane_multiplier=0.55, geometry=LineString(curve[::-1]))
     router = Router(g, [])
-    direct = router._route(1, 4, 0, 8)
-    safer = router._route(1, 4, 0.5, 8)
-    assert direct["distance_m"] == 200 and safer["distance_m"] == 210
-    assert safer["geometry"]["coordinates"][:3] == curve
-    assert safer["duration_s"] == round(210 / (14000 / 3600))
+    direct, chosen = fastest(router), beginner(router)
+    assert direct["distance_m"] == 200 and chosen["distance_m"] == 210
+    assert chosen["geometry"]["coordinates"][:3] == curve
+    assert chosen["duration_s"] == round(210 / (14000 / 3600))
+
+
+def test_routing_never_modifies_the_graph():
+    g = graph()
+    before = {n: dict(d) for n, d in g.nodes(data=True)}, [dict(d) for *_, d in g.edges(data=True)]
+    router = Router(g, [at(2, "a")], lane_overrides={"bloor": "none"})
+    beginner(router)
+    after = {n: {k: v for k, v in d.items() if k != "junction"} for n, d in g.nodes(data=True)}
+    assert after == before[0] and [dict(d) for *_, d in g.edges(data=True)] == before[1]
 
 
 @pytest.fixture
@@ -223,7 +289,10 @@ def test_carto_key_is_optional_browser_configuration(client, monkeypatch):
     assert client.get("/api/config").json["carto_key"] == "test-key"
 
 
-def test_firebase_configuration_never_exposes_server_credentials(client, monkeypatch):
+def test_firebase_configuration_never_exposes_server_credentials(monkeypatch):
+    # Firebase config is only served when accounts are enabled (it is absent from the
+    # routing-only beta's /api/config); this security check targets that mode.
+    client = create_app(Router(graph(), []), accounts=True).test_client()
     monkeypatch.setenv("HERE_API_KEY", "server-only-secret")
     monkeypatch.setenv("FIREBASE_API_KEY", "public-firebase-test-key")
     monkeypatch.delenv("FIREBASE_USE_EMULATORS", raising=False)

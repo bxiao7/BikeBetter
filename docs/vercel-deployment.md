@@ -17,17 +17,26 @@ data rebuilding and tests. No routing downloads run during requests or deploymen
 
 ## Routing snapshot
 
-`routing-data/toronto.json.gz` is a 1.4 MB portable JSON export of the real local
-Toronto graph, retaining direction, parallel edges, geometry and collision risk.
+`routing-data/toronto.json.gz` is a 3.1 MB portable JSON export of the real local
+Toronto graph, retaining direction, parallel edges, geometry, lanes, estimated
+ridership, and collision records (coordinates, year, hour, and severity only).
 Collision identifiers are remapped to opaque local numbers; person fields and
 raw source files are omitted. This is backend data, not a public static endpoint.
-Rebuild after updating the source datasets:
+`routing-data/backtest-counts.json.gz` beside it is used only by the backtest and is
+excluded from the upload by `.vercelignore`. Rebuild after updating the source
+datasets:
 
 ```sh
 .venv/bin/python prepare_data.py
 .venv/bin/python scripts/export_routing_bundle.py
+.venv/bin/python scripts/check_data.py
 .venv/bin/python -m pytest
 ```
+
+A fresh process loads the bundle and builds the router in about 1.2 s on a laptop
+(`scripts/benchmark.py`, `docs/performance.json`); a route request takes about 8 ms.
+The weekly `Refresh data` workflow proposes rebuilt data as a pull request and does
+not deploy: after merging one, deploy by hand as before.
 
 Local development prefers the trusted pickle; Vercel always loads the JSON bundle.
 Commit the CLI-generated `.projects/state.json` and `.projects/state.local.json`

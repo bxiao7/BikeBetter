@@ -47,6 +47,20 @@
   font-weight: 400;
   letter-spacing: 0;
 }
+/* Routing-only beta badge on the map page (see app.py ACCOUNTS_ENABLED). The
+   .site-links / .site-account rules below stay for the dormant rentals page. */
+.site-beta {
+  grid-column: 3;
+  justify-self: end;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #e3e3df);
+  border-radius: 2px;
+  background: var(--paper, #f7f7f5);
+  color: var(--muted, #6b7178);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
 .site-links {
   display: flex;
   gap: 6px;

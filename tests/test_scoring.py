@@ -9,7 +9,7 @@ import pytest
 
 import scoring
 from app import create_app
-from routing import Collision, Router, attach_collisions
+from routing import Collision, Router
 from traffic import CongestionIndex, TrafficCache, normalize_flow
 
 # One east-west road along lat 43.66 (about 966 m) and its western half.
@@ -60,11 +60,27 @@ class StaticClient:
 
 # --- score formula ---------------------------------------------------------------------------
 
-def test_collision_penalty_weights_fatal_and_uses_at_least_one_km():
-    assert scoring.collision_penalty(0, 0, 5000) == 0
-    assert scoring.collision_penalty(2, 1, 2000) == pytest.approx(20.0)   # (2 + 2*1) / 2 km * 10
-    assert scoring.collision_penalty(1, 0, 300) == pytest.approx(10.0)    # under 1 km divides by 1 km
-    assert scoring.collision_penalty(50, 10, 1000) == 70                  # capped
+# Rewritten for ridership-risk-v4. The old score took KSI counts and a distance; the new one
+# takes the route's collision rate relative to ridership (as a multiple of the map's typical
+# rate, worked out by the router) and its bike-lane shares. Each test says what it replaced.
+
+def test_collision_penalty_scales_with_the_relative_rate_and_is_capped():
+    # Was test_collision_penalty_weights_fatal_and_uses_at_least_one_km. Severity weights and
+    # the 1 km minimum moved to risk.py and routing.py (tests/test_routing.py covers them).
+    assert scoring.collision_penalty(0) == 0
+    assert scoring.collision_penalty(1) == pytest.approx(30.0)      # the map's typical rate
+    assert scoring.collision_penalty(0.5) == pytest.approx(15.0)
+    assert scoring.collision_penalty(10) == 60                      # capped
+    assert scoring.collision_penalty(-1) == 0
+
+
+def test_lane_penalty_counts_a_painted_lane_as_half_a_protected_one():
+    # New: lanes are a factor in the score again.
+    assert scoring.lane_penalty(0, 0) == 15
+    assert scoring.lane_penalty(1, 0) == 0
+    assert scoring.lane_penalty(0, 1) == pytest.approx(7.5)
+    assert scoring.lane_penalty(0.4, 0.2) == pytest.approx(7.5)
+    assert scoring.lane_penalty(1, 1) == 0
 
 
 def test_traffic_penalty_scales_with_congested_share_and_clamps():
@@ -75,25 +91,26 @@ def test_traffic_penalty_scales_with_congested_share_and_clamps():
     assert scoring.traffic_penalty(-1) == 0
 
 
-def test_score_uses_collisions_only_without_traffic():
-    result = scoring.safety_score(2, 1, 2000)
-    assert result == {"score": 80, "inputs": ["collisions"], "collision_penalty": 20.0,
-                      "traffic_penalty": None, "congested_share": None}
+def test_score_uses_collisions_and_lanes_without_traffic():
+    # Was test_score_uses_collisions_only_without_traffic.
+    result = scoring.safety_score(0.5, protected_share=0.5)
+    assert result == {"score": 78, "inputs": ["collisions", "lanes"], "collision_penalty": 15.0,
+                      "lane_penalty": 7.5, "traffic_penalty": None, "congested_share": None}
 
 
 def test_score_adds_the_traffic_penalty_when_traffic_is_known():
-    result = scoring.safety_score(0, 0, 1000, congested_share=0.5)
-    assert result["score"] == 85 and result["inputs"] == ["collisions", "traffic"]
+    result = scoring.safety_score(0, protected_share=1, congested_share=0.5)
+    assert result["score"] == 85 and result["inputs"] == ["collisions", "lanes", "traffic"]
     assert result["traffic_penalty"] == pytest.approx(15.0) and result["congested_share"] == 0.5
-    assert scoring.safety_score(0, 0, 1000, congested_share=0.0)["inputs"] == ["collisions", "traffic"]
+    assert scoring.safety_score(0, 1, congested_share=0.0)["inputs"] == ["collisions", "lanes", "traffic"]
 
 
 def test_score_is_a_clamped_whole_number():
-    worst = scoring.safety_score(100, 100, 1000, congested_share=1.0)
+    worst = scoring.safety_score(100, congested_share=1.0)
     assert worst["score"] == 0 and isinstance(worst["score"], int)
-    best = scoring.safety_score(0, 0, 1000)
+    best = scoring.safety_score(0, protected_share=1)
     assert best["score"] == 100 and isinstance(best["score"], int)
-    assert scoring.safety_score(1, 0, 1700, congested_share=0.333)["score"] == 84
+    assert scoring.safety_score(0.4, 0.3, 0.2, congested_share=0.333)["score"] == 69     # 100 - 12 - 9 - 9.99
 
 
 # --- matching a route to congested roads -------------------------------------------------------
@@ -168,8 +185,8 @@ def graph():
         g.add_node(n, x=x, y=y, collision_ids=[])
     g.add_edge(1, 2, length=100)
     g.add_edge(2, 4, length=100)
-    g.add_edge(1, 3, length=130)
-    g.add_edge(3, 4, length=130)
+    g.add_edge(1, 3, length=108)       # was 130: a Beginner goes 16 m further round one collision, not 60 m
+    g.add_edge(3, 4, length=108)
     return g
 
 
@@ -179,24 +196,31 @@ def body(**extra):
 
 
 def web(cache, with_collision=False):
-    g = graph()
     records = [Collision("a", 43.66, -79.389, 2024, 8, True)] if with_collision else []
-    attach_collisions(g, records)
-    return create_app(Router(g, records), traffic=cache).test_client()
+    return create_app(Router(graph(), records), traffic=cache).test_client()
 
 
-def test_route_returns_a_score_for_both_routes_from_collisions_alone():
-    data = web(TrafficCache(None), with_collision=True).post("/api/route", json=body()).json
+def test_route_returns_a_score_for_both_routes_from_collisions_and_lanes():
+    # Was test_route_returns_a_score_for_both_routes_from_collisions_alone (70 against 100).
+    # The exact scores now depend on the whole map's rates, so this pins the structure and
+    # the direction: the route round the collision scores higher.
+    data = web(TrafficCache(None), with_collision=True).post("/api/route", json=body(level=1)).json
     assert data["traffic_used"] is False
-    direct, safer = data["direct"]["safety"], data["safer"]["safety"]
-    assert direct["inputs"] == ["collisions"] and direct["traffic_penalty"] is None
-    assert direct["collision_penalty"] == 30.0 and direct["score"] == 70     # 1 fatal = weight 3 over 1 km
-    assert safer["score"] == 100                                             # the detour avoids that collision
+    direct, chosen = data["direct"]["safety"], data["safer"]["safety"]
+    assert direct["inputs"] == ["collisions", "lanes"] and direct["traffic_penalty"] is None
+    assert direct["lane_penalty"] == chosen["lane_penalty"] == 15.0          # no lanes on this graph
+    assert direct["collision_penalty"] > chosen["collision_penalty"] > 0
+    assert direct["score"] == round(100 - direct["collision_penalty"] - 15)
+    assert chosen["score"] > direct["score"]
 
 
-def test_route_without_any_collision_scores_one_hundred():
+def test_routes_with_the_same_record_score_the_same():
+    # Was test_route_without_any_collision_scores_one_hundred. With no collisions at all the
+    # map has no rate to compare against, so the collision penalty is zero; the lane penalty
+    # still applies because this graph has no lanes.
     data = web(TrafficCache(None)).post("/api/route", json=body()).json
-    assert data["direct"]["safety"]["score"] == 100 and data["safer"]["safety"]["score"] == 100
+    assert data["direct"]["safety"]["score"] == data["safer"]["safety"]["score"] == 85
+    assert data["direct"]["safety"]["collision_penalty"] == 0
 
 
 def test_route_includes_live_traffic_only_when_asked_and_available():
@@ -205,25 +229,27 @@ def test_route_includes_live_traffic_only_when_asked_and_available():
     cache.snapshot()                                             # the overlay being on primes the cache
     calls_before = len(client.calls)
     server = web(cache, with_collision=True)
-    with_traffic = server.post("/api/route", json=body(traffic=True)).json
+    with_traffic = server.post("/api/route", json=body(traffic=True, level=1)).json
     assert with_traffic["traffic_used"] is True
     direct = with_traffic["direct"]["safety"]
-    assert direct["inputs"] == ["collisions", "traffic"]
+    assert direct["inputs"] == ["collisions", "lanes", "traffic"]
     assert direct["congested_share"] == pytest.approx(1.0, abs=0.02)
-    assert direct["traffic_penalty"] == pytest.approx(30.0, abs=0.6) and direct["score"] == 40
+    assert direct["traffic_penalty"] == pytest.approx(30.0, abs=0.6)
+    assert direct["score"] == round(100 - direct["collision_penalty"] - direct["lane_penalty"]
+                                    - direct["traffic_penalty"])
     assert with_traffic["safer"]["safety"]["congested_share"] < 0.5
-    without = server.post("/api/route", json=body()).json                    # switch off: collisions only
-    assert without["traffic_used"] is False and without["direct"]["safety"]["inputs"] == ["collisions"]
+    without = server.post("/api/route", json=body()).json                    # switch off: no traffic term
+    assert without["traffic_used"] is False and without["direct"]["safety"]["inputs"] == ["collisions", "lanes"]
     assert len(client.calls) == calls_before, "a route request must never call HERE"
 
 
 @pytest.mark.parametrize("cache_factory", [lambda: TrafficCache(None),
                                            lambda: TrafficCache(StaticClient(flow_payload()))])
-def test_route_falls_back_to_collisions_when_no_traffic_data_exists(cache_factory):
+def test_route_falls_back_to_collisions_and_lanes_when_no_traffic_data_exists(cache_factory):
     cache = cache_factory()
     data = web(cache).post("/api/route", json=body(traffic=True)).json
     assert data["traffic_used"] is False
-    assert data["direct"]["safety"]["inputs"] == ["collisions"]
+    assert data["direct"]["safety"]["inputs"] == ["collisions", "lanes"]
     if cache._client is not None:
         assert cache._client.calls == [], "asking for traffic must not trigger a HERE refresh"
 

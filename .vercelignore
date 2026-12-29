@@ -18,3 +18,6 @@ __pycache__
 .firebase
 *.log
 *.pkl
+
+# Backtest inputs: used by scripts/backtest.py, never by the website.
+routing-data/backtest-counts.json.gz
