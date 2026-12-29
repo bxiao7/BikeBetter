@@ -69,6 +69,25 @@ jobs:
       - name: Tests
         run: python -m pytest -q
 
+      # The PR below is opened with GITHUB_TOKEN, which does not trigger ci.yml. So run
+      # the same browser smoke test here, against the freshly built data, before the PR
+      # exists. A failure stops the job and no PR is opened.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Browser smoke test on the rebuilt data
+        run: |
+          set -euo pipefail
+          python app.py &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:5001/api/health >/dev/null && break; sleep 0.5; done
+          google-chrome --headless=new --no-sandbox --disable-gpu \
+            --remote-debugging-port=9224 --user-data-dir="$RUNNER_TEMP/chrome" \
+            --no-first-run --no-default-browser-check http://127.0.0.1:5001 \
+            > "$RUNNER_TEMP/chrome.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:9224/json/version >/dev/null && break; sleep 0.5; done
+          sleep 4
+          node scripts/browser_smoke.mjs
+
       - name: Keep the reports when something failed
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
