@@ -114,14 +114,11 @@
         left: 24px;
         width: 340px;
       }
+      /* Desktop: no tagline bar (more like a navigation app). On phones the
+         .brand rule in the max-width:760 block flips this back to flex so the
+         More/Less toggle has a home. */
       .brand {
-        padding: 16px 24px;
-        border-bottom: 1px solid var(--line);
-      }
-      .tagline {
-        margin: 0;
-        color: var(--muted);
-        font-size: 13px;
+        display: none;
       }
       .section {
         padding: 21px 24px;
@@ -573,6 +570,29 @@
         line-height: 1.5;
         color: var(--muted);
         margin-top: 3px;
+      }
+      /* Collapsed dropdown holding the route comparison, style note, parking,
+         and the data explainer. Keeps the panel to two route cards by default. */
+      .route-details > summary {
+        padding: 13px 22px;
+        border-top: 1px solid var(--line);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--blue);
+        list-style: none;
+        user-select: none;
+      }
+      .route-details > summary::-webkit-details-marker {
+        display: none;
+      }
+      .route-details > summary::after {
+        content: "▾";
+        float: right;
+        color: var(--muted);
+      }
+      .route-details[open] > summary::after {
+        content: "▴";
       }
       .delta {
         padding: 17px 22px;
@@ -1038,9 +1058,8 @@
     <div id="map" aria-label="Toronto cycling route map"></div>
     <main>
       <section class="panel controls" aria-label="Plan your ride">
+        <h1 class="sr-only">BikeBetter route planner</h1>
         <header class="brand">
-          <h1 class="sr-only">BikeBetter route planner</h1>
-          <p class="tagline">A little more time. A different way home.</p>
           <button
             class="mobile-toggle"
             id="toggle"
@@ -1233,20 +1252,23 @@
             </div>
             <div class="number-caption" id="direct-caption"></div>
           </section>
-          <div class="delta" id="delta"></div>
-          <div class="selection-note" id="selection-note"></div>
-          <div class="parking-note" id="parking-note" hidden>
-            <span class="park-badge" aria-hidden="true">P</span>
-            <span id="parking-text"></span>
-          </div>
-          <div class="comparison-note">
-            Counts: police-reported collisions involving a cyclist within 30 m
-            of the route since 2014 (KSI = killed or seriously injured,
-            <span id="record-years">all recorded years</span>). The score sets
-            them against estimated ridership, as busy streets have more of
-            both, and takes points off without a bike lane. It compares routes;
-            it is not a prediction. <span id="score-basis"></span>
-          </div>
+          <details class="route-details" id="route-details">
+            <summary>Details</summary>
+            <div class="delta" id="delta"></div>
+            <div class="selection-note" id="selection-note"></div>
+            <div class="parking-note" id="parking-note" hidden>
+              <span class="park-badge" aria-hidden="true">P</span>
+              <span id="parking-text"></span>
+            </div>
+            <div class="comparison-note">
+              Counts: police-reported collisions involving a cyclist within 30 m
+              of the route since 2014 (KSI = killed or seriously injured,
+              <span id="record-years">all recorded years</span>). The score sets
+              them against estimated ridership, as busy streets have more of
+              both, and takes points off without a bike lane. It compares routes;
+              it is not a prediction. <span id="score-basis"></span>
+            </div>
+          </details>
         </div>
         <div class="error" id="error" role="status" hidden></div>
       </aside>
